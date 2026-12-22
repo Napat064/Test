@@ -1,0 +1,3041 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NPRU 3-Way GPS Comparison Test (ns)</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', 'Kanit', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background-color: #f8fafc;
+}
+
+#map {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+/* ---------------- Header Bar ---------------- */
+.header-bar {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    padding: 8px 12px;
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100vw - 74px);
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
+    flex-shrink: 0;
+}
+
+.status-dot.online {
+    background-color: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+}
+
+.header-info {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.header-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.header-sub {
+    font-size: 0.70rem;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.header-sub.warn {
+    color: #b45309;
+    font-weight: 500;
+}
+
+.rec-badge {
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.rec-badge.recording {
+    background: #fee2e2;
+    color: #dc2626;
+    animation: blinkRec 1.2s infinite;
+}
+
+@keyframes blinkRec {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+}
+
+/* ---------------- Layer Toggle Bar ---------------- */
+.layer-bar {
+    position: fixed;
+    top: 68px;
+    left: 12px;
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100vw - 110px);
+}
+
+.layer-chip {
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(203, 213, 225, 0.9);
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+    transition: all 0.15s;
+    opacity: 0.65;
+}
+
+.layer-chip.active {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.96);
+    opacity: 1;
+}
+
+.layer-chip.active[data-layer="phone"] { border-color: #2563eb; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.18); }
+.layer-chip.active[data-layer="mpy"]   { border-color: #16a34a; box-shadow: 0 3px 10px rgba(22, 163, 74, 0.18); }
+.layer-chip.active[data-layer="c"]     { border-color: #dc2626; box-shadow: 0 3px 10px rgba(220, 38, 38, 0.18); }
+.layer-chip.active[data-layer="lines"] { border-color: #334155; background: #0f172a; color: #ffffff; }
+
+/* ขนาดจุดตัวอย่างเท่ากันทั้ง 3 แหล่ง */
+.dot-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+    display: inline-block;
+    flex-shrink: 0;
+    opacity: 0.72;
+}
+
+.dot-swatch.phone { background: #2563eb; }
+.dot-swatch.mpy   { background: #16a34a; }
+.dot-swatch.c     { background: #dc2626; }
+
+.overlap-hint {
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    font-size: 0.64rem;
+    padding: 3px 8px;
+    border-radius: 999px;
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+}
+
+/* ---------------- Floating Controls (Right) ---------------- */
+.floating-controls {
+    position: fixed;
+    top: 102px;
+    right: 10px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.ctrl-btn {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+    padding: 7px 10px;
+    border-radius: 12px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #334155;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: all 0.18s;
+}
+
+.ctrl-btn.active {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+}
+
+.ctrl-btn.danger:active {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+/* ---------------- Bottom Survey Dock ---------------- */
+.survey-dock {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    z-index: 1000;
+    width: 500px;
+    max-width: calc(100vw - 28px);
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 22px;
+    padding: 11px 13px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.warn-banner {
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    color: #92400e;
+    font-size: 0.73rem;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 10px;
+    text-align: center;
+    line-height: 1.35;
+}
+
+.warn-banner.error {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+/* แถบเวลาหน่วยนาโนวินาที */
+.ns-timer-bar {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 11px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.71rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ns-timer-value {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #38bdf8;
+    font-weight: 600;
+}
+
+.ns-timer-value.rec {
+    color: #fca5a5;
+}
+
+.ns-res-pill {
+    background: rgba(148, 163, 184, 0.22);
+    color: #cbd5e1;
+    font-size: 0.61rem;
+    padding: 2px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sources-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.source-card {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5px;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.source-card:active { transform: scale(0.98); }
+
+.source-card.phone { border-top: 3px solid #2563eb; }
+.source-card.mpy   { border-top: 3px solid #16a34a; }
+.source-card.c     { border-top: 3px solid #dc2626; }
+
+.source-card.nofix {
+    background: #fffbeb;
+    border-color: #fcd34d;
+}
+
+.sc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.sc-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.sc-dot.phone { background: #2563eb; }
+.sc-dot.mpy   { background: #16a34a; }
+.sc-dot.c     { background: #dc2626; }
+
+.sc-count {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.sc-count.phone { background: #dbeafe; color: #1d4ed8; }
+.sc-count.mpy   { background: #dcfce7; color: #15803d; }
+.sc-count.c     { background: #fee2e2; color: #b91c1c; }
+
+.sc-coord {
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.24;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sc-meta {
+    font-size: 0.63rem;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sc-ns {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.58rem;
+    color: #0369a1;
+    background: #f0f9ff;
+    border-radius: 5px;
+    padding: 1.5px 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+
+.sc-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.sc-age {
+    font-size: 0.62rem;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sc-age.stale { color: #b45309; font-weight: 600; }
+.sc-age.live  { color: #059669; font-weight: 600; }
+
+.mode-pill {
+    font-size: 0.59rem;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #475569;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mode-pill.wifi {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px dashed #d97706;
+}
+
+.mode-pill.gps {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.phone-mini-btn {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 0.6rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.phone-mini-btn.on {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+}
+
+/* Action Buttons Row */
+.action-btn-row {
+    display: flex;
+    gap: 7px;
+}
+
+.btn-record-start {
+    flex: 1;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    color: #ffffff;
+    border: none;
+    border-radius: 13px;
+    padding: 11px 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s;
+    font-variant-numeric: tabular-nums;
+}
+
+.btn-record-stop {
+    flex: 1;
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: #ffffff;
+    border: none;
+    border-radius: 13px;
+    padding: 11px 12px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(239, 68, 68, 0.32);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s;
+    font-variant-numeric: tabular-nums;
+}
+
+.btn-record-start:active, .btn-record-stop:active { transform: scale(0.98); }
+
+.btn-tag-station {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 13px;
+    padding: 11px 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.btn-tag-station:active { background: #f1f5f9; }
+
+/* ---------------- Map Markers ---------------- */
+.live-marker-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.live-core {
+    width: 18px;
+    height: 18px;
+    color: #ffffff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    border: 2.5px solid #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.35);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.live-core.phone { background: #2563eb; }
+.live-core.mpy   { background: #16a34a; }
+.live-core.c     { background: #dc2626; }
+
+.live-pulse {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    animation: pulseRing 1.8s infinite;
+    z-index: 1;
+}
+
+.live-pulse.phone { background: rgba(37, 99, 235, 0.35); }
+.live-pulse.mpy   { background: rgba(22, 163, 74, 0.35); }
+.live-pulse.c     { background: rgba(220, 38, 38, 0.35); }
+
+@keyframes pulseRing {
+    0% { transform: scale(0.6); opacity: 0.9; }
+    100% { transform: scale(1.75); opacity: 0; }
+}
+
+.ref-dot {
+    width: 10px;
+    height: 10px;
+    background: #94a3b8;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    opacity: 0.8;
+}
+
+.ref-tooltip {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    box-shadow: none;
+}
+
+.station-pin {
+    width: 24px;
+    height: 24px;
+    background: #f97316;
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(249, 115, 22, 0.45);
+}
+
+/* ---------------- Modals ---------------- */
+.hidden { display: none !important; }
+
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+}
+
+.modal-card {
+    background: #ffffff;
+    width: 100%;
+    max-width: 420px;
+    border-radius: 22px;
+    padding: 18px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.modal-large {
+    max-width: 520px;
+    max-height: 88vh;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-header h3 { font-size: 1.02rem; color: #0f172a; }
+
+.close-btn {
+    background: #f1f5f9;
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    cursor: pointer;
+    color: #475569;
+    font-size: 0.9rem;
+}
+
+.modal-coord-preview {
+    background: #f0f9ff;
+    color: #0369a1;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+.anchor-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+}
+
+.anchor-btn {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 6px 4px;
+    border-radius: 9px;
+    cursor: pointer;
+}
+
+.anchor-btn.active {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+}
+
+.log-summary {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.73rem;
+    padding: 7px 10px;
+    border-radius: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.clock-note {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    color: #0c4a6e;
+    font-size: 0.67rem;
+    line-height: 1.4;
+    padding: 6px 9px;
+    border-radius: 9px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.modal-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 12px;
+}
+
+.tab-btn {
+    background: transparent;
+    border: none;
+    padding: 7px 8px;
+    border-radius: 9px;
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.tab-btn.active {
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.filter-chip {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 0.71rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.filter-chip.active {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+}
+
+.filter-chip.active[data-filter="phone"] { background: #2563eb; border-color: #2563eb; }
+.filter-chip.active[data-filter="mpy"]   { background: #16a34a; border-color: #16a34a; }
+.filter-chip.active[data-filter="c"]     { background: #dc2626; border-color: #dc2626; }
+
+.input-label {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #475569;
+    margin-bottom: -5px;
+}
+
+.preset-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.chip {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.73rem;
+    padding: 5px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.chip:active { background: #0f172a; color: #ffffff; }
+
+.text-input {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+    font-size: 0.88rem;
+    outline: none;
+}
+
+.text-input:focus { border-color: #2563eb; }
+
+.modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.btn-primary {
+    background: #0284c7;
+    color: #ffffff;
+    border: none;
+    padding: 10px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.btn-export-csv {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    border: none;
+    padding: 11px 12px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.84rem;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+}
+
+.btn-secondary {
+    background: #f1f5f9;
+    color: #334155;
+    border: none;
+    padding: 9px 10px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.btn-primary:active, .btn-secondary:active, .btn-export-csv:active { transform: scale(0.98); }
+.full { width: 100%; }
+
+/* Saved & Log Lists */
+.saved-list {
+    max-height: 36vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.empty-state {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.82rem;
+    padding: 22px 8px;
+    line-height: 1.5;
+}
+
+.saved-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #94a3b8;
+    padding: 8px 10px;
+    border-radius: 11px;
+}
+
+.saved-item.src-phone { border-left-color: #2563eb; }
+.saved-item.src-mpy   { border-left-color: #16a34a; }
+.saved-item.src-c     { border-left-color: #dc2626; }
+.saved-item.is-station { background: #fff7ed; border-color: #fed7aa; border-left-color: #f97316; }
+
+.saved-item-info { cursor: pointer; flex: 1; min-width: 0; }
+.saved-item-title { font-size: 0.82rem; font-weight: 600; color: #0f172a; }
+.saved-item-coord { font-size: 0.72rem; color: #0369a1; font-variant-numeric: tabular-nums; }
+.saved-item-ns {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.65rem;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+}
+.saved-item-note { font-size: 0.71rem; color: #64748b; word-break: break-word; }
+
+.log-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #94a3b8;
+    border-radius: 10px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.log-item.src-phone { border-left-color: #2563eb; }
+.log-item.src-mpy   { border-left-color: #16a34a; }
+.log-item.src-c     { border-left-color: #dc2626; }
+
+.log-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.68rem;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+    flex-wrap: wrap;
+}
+
+.log-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.63rem;
+    font-weight: 600;
+}
+
+.log-badge.phone   { background: #dbeafe; color: #1d4ed8; }
+.log-badge.mpy     { background: #dcfce7; color: #15803d; }
+.log-badge.c       { background: #fee2e2; color: #b91c1c; }
+.log-badge.other   { background: #e2e8f0; color: #334155; }
+.log-badge.nofix   { background: #fef3c7; color: #92400e; }
+.log-badge.err     { background: #fee2e2; color: #991b1b; }
+.log-badge.tag     { background: #ffedd5; color: #9a3412; }
+.log-badge.session { background: #e0f2fe; color: #075985; }
+
+.log-meta {
+    font-size: 0.67rem;
+    color: #475569;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    word-break: break-word;
+}
+
+.log-raw {
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.66rem;
+    line-height: 1.38;
+    padding: 5px 7px;
+    border-radius: 7px;
+    word-break: break-all;
+    white-space: pre-wrap;
+}
+
+.log-hint { text-align: center; font-size: 0.7rem; color: #64748b; padding: 3px 0; }
+.del-btn { background: none; border: none; font-size: 0.95rem; cursor: pointer; padding: 5px; flex-shrink: 0; }
+
+.export-actions { display: flex; flex-direction: column; gap: 7px; }
+.export-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+/* Toast */
+.toast {
+    position: fixed;
+    top: 112px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(15, 23, 42, 0.94);
+    color: #ffffff;
+    font-size: 0.78rem;
+    padding: 8px 14px;
+    border-radius: 999px;
+    z-index: 3000;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.22s;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+}
+
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------------- Mobile Layout ---------------- */
+@media (max-width: 768px) {
+    .survey-dock {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100vw;
+        max-width: 100vw;
+        border-radius: 20px 20px 0 0;
+        padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)) 10px;
+        gap: 7px;
+    }
+
+    .sources-grid { gap: 5px; }
+    .source-card { padding: 6px 5px; border-radius: 12px; }
+    .sc-coord { font-size: 0.61rem; letter-spacing: -0.02em; }
+    .sc-meta { font-size: 0.58rem; }
+    .sc-ns { font-size: 0.53rem; padding: 1px 3px; }
+    .ns-timer-bar { font-size: 0.64rem; padding: 5px 8px; }
+    .ns-res-pill { font-size: 0.56rem; }
+    .overlap-hint { display: none; }
+    .modal-large { max-height: 90vh; }
+    .ctrl-btn { padding: 6px 8px; font-size: 0.7rem; }
+}
+
+.leaflet-control-zoom {
+    border: none !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1) !important;
+    border-radius: 12px !important;
+    overflow: hidden;
+}
+
+</style>
+
+    <!-- MQTT.js & Leaflet JS -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+    <!-- แถบสถานะด้านบน -->
+    <div class="header-bar">
+        <div id="status-dot" class="status-dot"></div>
+        <div class="header-info">
+            <div class="header-title">3-Way GPS Test</div>
+            <div id="conn-text" class="header-sub">กำลังเชื่อมต่อ HiveMQ...</div>
+        </div>
+        <div id="rec-badge" class="rec-badge">พร้อมบันทึก</div>
+    </div>
+
+    <!-- แถบสลับเลเยอร์สี + เส้นเชื่อม -->
+    <div class="layer-bar">
+        <button type="button" class="layer-chip active" data-layer="phone" onclick="toggleLayer('phone')" title="เปิด/ปิดจุดสีน้ำเงิน (โทรศัพท์)">
+            <span class="dot-swatch phone"></span>Phone
+        </button>
+        <button type="button" class="layer-chip active" data-layer="mpy" onclick="toggleLayer('mpy')" title="เปิด/ปิดจุดสีเขียว (MicroPython)">
+            <span class="dot-swatch mpy"></span>MPY
+        </button>
+        <button type="button" class="layer-chip active" data-layer="c" onclick="toggleLayer('c')" title="เปิด/ปิดจุดสีแดง (ภาษา C)">
+            <span class="dot-swatch c"></span>C
+        </button>
+        <button type="button" class="layer-chip" data-layer="lines" onclick="toggleLines()" title="เปิด/ปิดเส้นเชื่อมระหว่างจุดแต่ละแหล่ง">
+            — เส้น
+        </button>
+        <span class="overlap-hint">จุดขนาดเท่ากัน (r=6, โปร่งแสง) • น้ำเงินล่าง → เขียวกลาง → แดงบน • ขอบประ = Wi-Fi</span>
+    </div>
+
+    <!-- ปุ่มควบคุมลอยด้านขวา -->
+    <div class="floating-controls">
+        <button id="btn-follow" class="ctrl-btn active" onclick="cycleFollowMode()" title="สลับเป้าติดตามอัตโนมัติ">
+            🎯 <span id="follow-label">ตาม: Phone</span>
+        </button>
+        <button class="ctrl-btn" onclick="goToNPRU()" title="เลื่อนแผนที่กลับ มรภ.นครปฐม">
+            🏫 <span>มรภ.</span>
+        </button>
+        <button class="ctrl-btn" onclick="openSavedModal()" title="ดูรายการพิกัดและข้อมูลดิบที่บันทึกไว้">
+            📋 <span>รายการ (<b id="saved-count">0</b>)</span>
+        </button>
+        <button class="ctrl-btn danger" onclick="clearAllRecorded()" title="ล้างจุดและข้อมูลดิบทั้งหมด">
+            🗑️ <span>ล้าง</span>
+        </button>
+    </div>
+
+    <!-- แผนที่ -->
+    <div id="map"></div>
+
+    <!-- การ์ดควบคุมด้านล่าง -->
+    <div class="survey-dock">
+        <div id="https-warning" class="warn-banner hidden"></div>
+        <div id="hw-warning" class="warn-banner error hidden"></div>
+
+        <!-- แถบจับเวลา / นาฬิกาหน่วยนาโนวินาที -->
+        <div class="ns-timer-bar" title="ใช้ performance.now() + performance.timeOrigin (BigInt) แปลงเป็นหน่วย ns — ไม่ใช่ความละเอียดฮาร์ดแวร์ 1 ns แท้">
+            <span id="ns-timer-value" class="ns-timer-value">⏱ --:--:--.---------</span>
+            <span id="ns-res-pill" class="ns-res-pill">tick: ตรวจสอบ...</span>
+        </div>
+
+        <!-- การ์ดสดแยก 3 แหล่ง -->
+        <div class="sources-grid">
+            <!-- Phone (Blue) -->
+            <div class="source-card phone" id="card-phone" onclick="copySourceCoord('phone')" title="แตะเพื่อคัดลอกพิกัดโทรศัพท์">
+                <div class="sc-head">
+                    <span class="sc-title"><span class="sc-dot phone"></span>โทรศัพท์ (2s)</span>
+                    <span class="sc-count phone" id="cnt-phone">0</span>
+                </div>
+                <div class="sc-coord" id="lat-phone">Lat: --.------</div>
+                <div class="sc-coord" id="lon-phone">Lon: --.------</div>
+                <div class="sc-meta" id="meta-phone">0.0 km/h • ±--m</div>
+                <div class="sc-ns" id="ns-phone">Δ -- ns</div>
+                <div class="sc-foot">
+                    <span class="sc-age" id="age-phone">ยังไม่เปิด</span>
+                    <button type="button" class="phone-mini-btn" id="btn-phone-gps" onclick="event.stopPropagation(); togglePhoneGPS();">เปิด GPS</button>
+                </div>
+            </div>
+
+            <!-- MicroPython (Green) -->
+            <div class="source-card mpy" id="card-mpy" onclick="copySourceCoord('mpy')" title="แตะเพื่อคัดลอกพิกัด MicroPython">
+                <div class="sc-head">
+                    <span class="sc-title"><span class="sc-dot mpy"></span>MPY</span>
+                    <span class="sc-count mpy" id="cnt-mpy">0</span>
+                </div>
+                <div class="sc-coord" id="lat-mpy">Lat: --.------</div>
+                <div class="sc-coord" id="lon-mpy">Lon: --.------</div>
+                <div class="sc-meta" id="meta-mpy">0.0 km/h • รอ mpy</div>
+                <div class="sc-ns" id="ns-mpy">Δ -- ns</div>
+                <div class="sc-foot">
+                    <span class="sc-age" id="age-mpy">รอข้อมูล</span>
+                    <span class="mode-pill hidden" id="mode-mpy">-</span>
+                </div>
+            </div>
+
+            <!-- C (Red) -->
+            <div class="source-card c" id="card-c" onclick="copySourceCoord('c')" title="แตะเพื่อคัดลอกพิกัดภาษา C">
+                <div class="sc-head">
+                    <span class="sc-title"><span class="sc-dot c"></span>ภาษา C</span>
+                    <span class="sc-count c" id="cnt-c">0</span>
+                </div>
+                <div class="sc-coord" id="lat-c">Lat: --.------</div>
+                <div class="sc-coord" id="lon-c">Lon: --.------</div>
+                <div class="sc-meta" id="meta-c">0.0 km/h • รอ c</div>
+                <div class="sc-ns" id="ns-c">Δ -- ns</div>
+                <div class="sc-foot">
+                    <span class="sc-age" id="age-c">รอข้อมูล</span>
+                    <span class="mode-pill hidden" id="mode-c">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ปุ่มเริ่มบันทึกพร้อมกัน + ปักป้าย -->
+        <div class="action-btn-row">
+            <button id="btn-record-toggle" class="btn-record-start" onclick="toggleRecording()">
+                <span id="record-icon">⏺️</span>
+                <span id="record-btn-text">เริ่มบันทึกพร้อมกัน (3 แหล่ง)</span>
+            </button>
+            <button class="btn-tag-station" onclick="openTagModal()" title="ปักชื่อป้ายจอด ณ ตำแหน่งปัจจุบัน">
+                🏷️ <span>ปักป้าย</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal 1: ปักป้ายจุดจอด -->
+    <div id="modal-tag" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>ปักป้ายจุดจอด / หมายเหตุ</h3>
+                <button class="close-btn" onclick="closeModal('modal-tag')">✕</button>
+            </div>
+
+            <label class="input-label">อ้างอิงพิกัดจาก:</label>
+            <div class="anchor-row">
+                <button type="button" class="anchor-btn active" data-anchor="phone" onclick="selectTagAnchor('phone')">🔵 Phone</button>
+                <button type="button" class="anchor-btn" data-anchor="mpy" onclick="selectTagAnchor('mpy')">🟢 MPY</button>
+                <button type="button" class="anchor-btn" data-anchor="c" onclick="selectTagAnchor('c')">🔴 C</button>
+                <button type="button" class="anchor-btn" data-anchor="map" onclick="selectTagAnchor('map')">🗺️ จอ</button>
+            </div>
+
+            <div class="modal-coord-preview" id="preview-coord-text">พิกัด: --, --</div>
+
+            <label class="input-label">แตะเลือกชื่อป้ายจุดจอด:</label>
+            <div class="preset-chips">
+                <button type="button" class="chip" onclick="selectPreset('ตึกโลจิสติกส์')">ตึกโลจิสติกส์</button>
+                <button type="button" class="chip" onclick="selectPreset('ตึก A1')">ตึก A1</button>
+                <button type="button" class="chip" onclick="selectPreset('อาคารสิริวรปัญญา')">อาคารสิริวรปัญญา</button>
+                <button type="button" class="chip" onclick="selectPreset('อาคารทราวดีศรีราชภัฏ')">อาคารทราวดีฯ</button>
+                <button type="button" class="chip" onclick="selectPreset('ร้านพันธุ์ไทย')">ร้านพันธุ์ไทย</button>
+                <button type="button" class="chip" onclick="selectPreset('กองกิจการนักศึกษา')">กองกิจการฯ</button>
+                <button type="button" class="chip" onclick="selectPreset('ตึกคอมพิวเตอร์')">ตึกคอมพิวเตอร์</button>
+                <button type="button" class="chip" onclick="selectPreset('ศูนย์อนุบาลสาธิต')">ศูนย์อนุบาลสาธิต</button>
+            </div>
+
+            <label class="input-label">ชื่อป้าย / จุดสังเกต:</label>
+            <input type="text" id="input-point-name" class="text-input" placeholder="เช่น ตึก A1 หรือ ทางโค้งหอประชุม">
+
+            <label class="input-label">ค่า Wi-Fi BSSID / หมายเหตุ (ถ้ามี):</label>
+            <input type="text" id="input-point-note" class="text-input" placeholder="เช่น BSSID 24:5A:4C:xx:xx:xx">
+
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('modal-tag')">ยกเลิก</button>
+                <button class="btn-primary" onclick="confirmTagPoint()">บันทึกป้ายนี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: รายการพิกัด & Export -->
+    <div id="modal-list" class="modal-backdrop hidden">
+        <div class="modal-card modal-large">
+            <div class="modal-header">
+                <h3>บันทึกข้อมูล (<span id="modal-saved-count">0</span> จุด)</h3>
+                <button class="close-btn" onclick="closeModal('modal-list')">✕</button>
+            </div>
+
+            <div class="log-summary">
+                <span>🔵 Phone: <b id="sum-phone">0</b></span>
+                <span>🟢 MPY: <b id="sum-mpy">0</b></span>
+                <span>🔴 C: <b id="sum-c">0</b></span>
+                <span>📡 Log: <b id="sum-log">0</b></span>
+            </div>
+
+            <div class="clock-note" id="clock-note">กำลังตรวจความละเอียดนาฬิกาเบราว์เซอร์...</div>
+
+            <div class="modal-tabs">
+                <button id="tab-points" class="tab-btn active" onclick="switchListTab('points')">📍 พิกัดแผนที่</button>
+                <button id="tab-hwlog" class="tab-btn" onclick="switchListTab('hwlog')">📡 ข้อมูลดิบ (<span id="tab-hw-count">0</span>)</button>
+            </div>
+
+            <div class="filter-row">
+                <button type="button" class="filter-chip active" data-filter="all" onclick="setListFilter('all')">ทั้งหมด</button>
+                <button type="button" class="filter-chip" data-filter="phone" onclick="setListFilter('phone')">🔵 Phone</button>
+                <button type="button" class="filter-chip" data-filter="mpy" onclick="setListFilter('mpy')">🟢 MPY</button>
+                <button type="button" class="filter-chip" data-filter="c" onclick="setListFilter('c')">🔴 C</button>
+            </div>
+
+            <div id="saved-list-container" class="saved-list"></div>
+
+            <div class="export-actions">
+                <button class="btn-export-csv full" onclick="downloadUnifiedCSV()">⬇️ ดาวน์โหลด CSV รวมทั้งหมด (3 แหล่ง • หน่วย ns)</button>
+                <div class="export-row-2">
+                    <button class="btn-secondary" onclick="downloadPointsCSV()">⬇️ CSV เฉพาะจุดแผนที่</button>
+                    <button class="btn-secondary" onclick="copyAsCSV()">📋 คัดลอก CSV</button>
+                </div>
+                <button class="btn-primary full" onclick="copyAsJS()">📋 คัดลอกเป็นโค้ด JS (stations)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">แจ้งเตือน</div>
+
+    <script>
+        // ============================================================
+        // 1. ตั้งค่าสี ขนาดจุดเท่ากัน ลำดับชั้น และค่าคงที่
+        // ============================================================
+        const PHONE_INTERVAL_MS = 2000; // เก็บพิกัดโทรศัพท์ทุก 2 วินาที (2,000,000,000 ns)
+        const NPRU_CENTER = [13.8375, 100.0275];
+        const STORAGE_POINTS_KEY = 'npru_3way_recorded_points';
+        const STORAGE_LOGS_KEY = 'npru_3way_raw_logs';
+        const MAX_PREVIEW_ITEMS = 120;
+
+        // ทั้ง 3 แหล่งใช้ขนาดเท่ากัน (radius=6, weight=1.5, fillOpacity=0.62)
+        // แยก Pane zIndex คงที่ (น้ำเงินล่าง -> เขียวกลาง -> แดงบน) และโปร่งแสงให้สีผสมกันเมื่อทับพิกัดเดียวกัน
+        const DOT_STYLE = {
+            radius: 6,
+            weight: 1.5,
+            fillOpacity: 0.62
+        };
+
+        const SOURCES = {
+            phone: {
+                key: 'phone',
+                label: 'โทรศัพท์ (GPS)',
+                shortLabel: 'Phone',
+                badge: 'P',
+                color: '#2563eb',
+                ...DOT_STYLE,
+                pane: 'panePhone',
+                zIndex: 410,
+                livePane: 'paneLivePhone',
+                liveZIndex: 440,
+                topic: 'local/phone'
+            },
+            mpy: {
+                key: 'mpy',
+                label: 'MicroPython',
+                shortLabel: 'MPY',
+                badge: 'M',
+                color: '#16a34a',
+                ...DOT_STYLE,
+                pane: 'paneMpy',
+                zIndex: 420,
+                livePane: 'paneLiveMpy',
+                liveZIndex: 450,
+                topic: 'npru/ev/mpy'
+            },
+            c: {
+                key: 'c',
+                label: 'ภาษา C',
+                shortLabel: 'C',
+                badge: 'C',
+                color: '#dc2626',
+                ...DOT_STYLE,
+                pane: 'paneC',
+                zIndex: 430,
+                livePane: 'paneLiveC',
+                liveZIndex: 460,
+                topic: 'npru/ev/c'
+            }
+        };
+
+        const SOURCE_KEYS = ['phone', 'mpy', 'c'];
+
+        // ============================================================
+        // 2. นาฬิกาความละเอียดสูง (หน่วยนาโนวินาทีด้วย performance.now + BigInt)
+        // ============================================================
+        function detectClockResolution() {
+            const hasPerf = typeof performance !== 'undefined' && typeof performance.now === 'function';
+            const hasOrigin = hasPerf && typeof performance.timeOrigin === 'number';
+            const hasBigInt = typeof BigInt === 'function';
+            const isolated = typeof window !== 'undefined' && window.crossOriginIsolated === true;
+            let minStepMs = Infinity;
+
+            if (hasPerf) {
+                let prev = performance.now();
+                const start = prev;
+                let hits = 0;
+                // จำกัดเวลาไม่เกิน 12 ms เพื่อไม่ให้หน้าเว็บค้างตอนเปิด
+                while (hits < 8 && (performance.now() - start) < 12) {
+                    const cur = performance.now();
+                    const d = cur - prev;
+                    if (d > 0) {
+                        if (d < minStepMs) minStepMs = d;
+                        prev = cur;
+                        hits += 1;
+                    }
+                }
+            }
+
+            const stepNs = Number.isFinite(minStepMs) ? Math.max(1, Math.round(minStepMs * 1e6)) : null;
+            return { hasPerf, hasOrigin, hasBigInt, isolated, stepNs };
+        }
+
+        const CLOCK_INFO = detectClockResolution();
+
+        function formatIntNs(val) {
+            if (val === '' || val === null || val === undefined || isNaN(Number(val))) return '--';
+            return Number(val).toLocaleString('en-US');
+        }
+
+        function pad2(n) { return String(n).padStart(2, '0'); }
+
+        function formatDateLocal(d) {
+            return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+        }
+
+        function formatTimeLocalSimple(d) {
+            return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        }
+
+        function formatIsoNs(d, subSecNs) {
+            return d.toISOString().replace(/\.\d{3}Z$/, `.${subSecNs}Z`);
+        }
+
+        function formatDuration(sec) {
+            const s = Math.max(0, Math.floor(sec));
+            return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
+        }
+
+        function formatFileTimestamp(d) {
+            return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}-${pad2(d.getSeconds())}`;
+        }
+
+        // จับเวลา 1 ครั้งแบบ Atomic เพื่อให้ Point และ Raw Log ใช้เวลาเดียวกันเป๊ะ
+        function captureHighResStamp() {
+            const perfNowMs = CLOCK_INFO.hasPerf ? performance.now() : null;
+            const nowFallbackMs = Date.now();
+
+            if (CLOCK_INFO.hasBigInt) {
+                let epochNsBig;
+                if (CLOCK_INFO.hasOrigin && perfNowMs !== null) {
+                    const originMs = performance.timeOrigin;
+                    const originIntMs = Math.trunc(originMs);
+                    const originFracMs = originMs - originIntMs;
+                    const offsetNs = Math.round((originFracMs + perfNowMs) * 1e6);
+                    epochNsBig = BigInt(originIntMs) * 1000000n + BigInt(offsetNs);
+                } else {
+                    epochNsBig = BigInt(nowFallbackMs) * 1000000n;
+                }
+                const wallMs = Number(epochNsBig / 1000000n);
+                const subSecNs = String(((epochNsBig % 1000000000n) + 1000000000n) % 1000000000n).padStart(9, '0');
+                const d = new Date(wallMs);
+                return {
+                    date: d,
+                    rawPerfNowMs: perfNowMs,
+                    perfNowMs: perfNowMs !== null ? Number(perfNowMs.toFixed(6)) : '',
+                    epochMs: wallMs,
+                    epochNsBig,
+                    epochNsStr: epochNsBig.toString(),
+                    dateStr: formatDateLocal(d),
+                    timeNsStr: `${formatTimeLocalSimple(d)}.${subSecNs}`,
+                    isoNs: formatIsoNs(d, subSecNs)
+                };
+            }
+
+            const d = new Date(nowFallbackMs);
+            const subSecNs = String(d.getMilliseconds() * 1000000).padStart(9, '0');
+            return {
+                date: d,
+                rawPerfNowMs: perfNowMs,
+                perfNowMs: perfNowMs !== null ? Number(perfNowMs.toFixed(6)) : '',
+                epochMs: nowFallbackMs,
+                epochNsBig: null,
+                epochNsStr: `${nowFallbackMs}000000`,
+                dateStr: formatDateLocal(d),
+                timeNsStr: `${formatTimeLocalSimple(d)}.${subSecNs}`,
+                isoNs: formatIsoNs(d, subSecNs)
+            };
+        }
+
+        function calcElapsedNs(stamp) {
+            if (!isRecording && recordingStartPerfMs === null && recordingStartedAtMs === null) return '';
+            if (recordingStartPerfMs !== null && stamp.rawPerfNowMs !== null) {
+                return Math.max(0, Math.round((stamp.rawPerfNowMs - recordingStartPerfMs) * 1e6));
+            }
+            if (recordingStartedAtMs !== null) {
+                return Math.max(0, Math.round((stamp.epochMs - recordingStartedAtMs) * 1e6));
+            }
+            return '';
+        }
+
+        function computeAndAdvanceDeltaNs(sourceKey, stamp) {
+            if (!SOURCE_KEYS.includes(sourceKey)) return '';
+            let delta = '';
+            if (CLOCK_INFO.hasPerf && stamp.rawPerfNowMs !== null) {
+                const prev = lastRecordedPerfBySource[sourceKey];
+                if (prev !== null) {
+                    delta = Math.max(0, Math.round((stamp.rawPerfNowMs - prev) * 1e6));
+                }
+                lastRecordedPerfBySource[sourceKey] = stamp.rawPerfNowMs;
+            } else {
+                const prevMs = lastRecordedEpochMsBySource[sourceKey];
+                if (prevMs !== null) {
+                    delta = Math.max(0, Math.round((stamp.epochMs - prevMs) * 1e6));
+                }
+                lastRecordedEpochMsBySource[sourceKey] = stamp.epochMs;
+            }
+            return delta;
+        }
+
+        function updateClockInfoUI() {
+            const pill = document.getElementById('ns-res-pill');
+            const note = document.getElementById('clock-note');
+            const stepText = CLOCK_INFO.stepNs !== null ? `~${formatIntNs(CLOCK_INFO.stepNs)} ns` : 'ไม่ทราบ';
+            pill.innerText = `tick ${stepText}`;
+            note.innerText =
+                `⏱ นาฬิกาเบราว์เซอร์จริง: tick ${stepText} • performance.now: ${CLOCK_INFO.hasPerf ? 'ON' : 'OFF'} • ` +
+                `crossOriginIsolated: ${CLOCK_INFO.isolated} (แสดง/บันทึกเป็นหน่วย ns ด้วย BigInt — ไม่ใช่ความละเอียดฮาร์ดแวร์ 1 ns แท้)`;
+        }
+
+        // ============================================================
+        // 3. สร้างแผนที่ (ปลดล็อก maxBounds เพื่อให้ทดสอบนอก มรภ. ได้)
+        // ============================================================
+        const map = L.map('map', {
+            zoomControl: false,
+            minZoom: 5,
+            maxZoom: 20
+        }).setView(NPRU_CENTER, 17);
+
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+            maxZoom: 20,
+            subdomains: ['a', 'b', 'c'],
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        // สร้าง Panes แยกชั้นเพื่อให้ลำดับสีทับกันคงที่เสมอ ไม่ขึ้นกับลำดับแพ็กเก็ตที่มาถึง
+        SOURCE_KEYS.forEach(key => {
+            const p = map.createPane(SOURCES[key].pane);
+            p.style.zIndex = String(SOURCES[key].zIndex);
+            const lp = map.createPane(SOURCES[key].livePane);
+            lp.style.zIndex = String(SOURCES[key].liveZIndex);
+        });
+        const linePane = map.createPane('paneLines');
+        linePane.style.zIndex = '405';
+        const stationPane = map.createPane('paneStation');
+        stationPane.style.zIndex = '470';
+
+        // หมุดอ้างอิงจุดจอดเดิม 8 จุดใน มรภ.นครปฐม
+        const oldStations = [
+            { name: "ตึกโลจิสติกส์", lat: 13.838604, lon: 100.028466 },
+            { name: "ตึก A1", lat: 13.837123, lon: 100.029490 },
+            { name: "อาคารสิริวรปัญญา", lat: 13.835116, lon: 100.031744 },
+            { name: "อาคารทราวดีศรีราชภัฏ", lat: 13.836169, lon: 100.028266 },
+            { name: "ร้านพันธุ์ไทย", lat: 13.837253, lon: 100.026192 },
+            { name: "กองกิจการนักศึกษา", lat: 13.837557, lon: 100.025420 },
+            { name: "ตึกคอมพิวเตอร์", lat: 13.838072, lon: 100.025363 },
+            { name: "ศูนย์อนุบาลสาธิต", lat: 13.837439, lon: 100.026737 }
+        ];
+
+        const refIcon = L.divIcon({
+            html: '<div class="ref-dot"></div>',
+            className: 'ref-marker',
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+        });
+
+        oldStations.forEach(st => {
+            L.marker([st.lat, st.lon], { icon: refIcon })
+                .addTo(map)
+                .bindTooltip(`เดิม: ${st.name}`, { direction: 'top', className: 'ref-tooltip' });
+        });
+
+        const pointLayers = {
+            phone: L.layerGroup().addTo(map),
+            mpy: L.layerGroup().addTo(map),
+            c: L.layerGroup().addTo(map)
+        };
+        const stationLayer = L.layerGroup().addTo(map);
+        const polylines = {
+            phone: L.polyline([], { pane: 'paneLines', color: SOURCES.phone.color, weight: 2.2, opacity: 0.65 }),
+            mpy: L.polyline([], { pane: 'paneLines', color: SOURCES.mpy.color, weight: 2.2, opacity: 0.65 }),
+            c: L.polyline([], { pane: 'paneLines', color: SOURCES.c.color, weight: 2.2, opacity: 0.65 })
+        };
+        const liveMarkers = { phone: null, mpy: null, c: null };
+        const visibleLayers = { phone: true, mpy: true, c: true };
+        let showLines = false;
+
+        // ============================================================
+        // 4. สถานะการทำงาน & ข้อมูลแยกตาม 3 แหล่ง
+        // ============================================================
+        let isRecording = false;
+        let followMode = 'phone';
+        const FOLLOW_ORDER = ['phone', 'mpy', 'c', 'any', 'off'];
+        let activeListTab = 'points';
+        let activeListFilter = 'all';
+        let selectedTagAnchor = 'phone';
+
+        let recordingSessionId = 0;
+        let recordingStartedAtMs = null;
+        let recordingStartPerfMs = null;
+        let storageWarningShown = false;
+        let phoneSeq = 0;
+        let wakeLockSentinel = null;
+        let liveTimerIntervalId = null;
+
+        let lastRecordedPerfBySource = { phone: null, mpy: null, c: null };
+        let lastRecordedEpochMsBySource = { phone: null, mpy: null, c: null };
+        let lastLivePerfBySource = { phone: null, mpy: null, c: null };
+
+        const latestState = {
+            phone: { lat: null, lon: null, speed: null, accuracy: null, fixTs: null, receivedMs: null, noFix: false, mode: 'GPS', busId: 'phone', stationName: '', lastDeltaNs: '', lastTimeNs: '' },
+            mpy:   { lat: null, lon: null, speed: null, sat: null, receivedMs: null, noFix: false, mode: '', busId: '', stationName: '', updatedAt: '', lastDeltaNs: '', lastTimeNs: '' },
+            c:     { lat: null, lon: null, speed: null, sat: null, receivedMs: null, noFix: false, mode: '', busId: '', stationName: '', updatedAt: '', lastDeltaNs: '', lastTimeNs: '' }
+        };
+
+        let phoneWatchId = null;
+        let phoneIntervalId = null;
+        let phoneGpsActive = false;
+        let phonePermissionDenied = false;
+        let latestPhoneRawPos = null;
+        let lastLoggedPhoneFixTs = null;
+        let unknownTopicSeen = '';
+
+        function loadStorageArray(key) {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                console.error('Failed to load storage key:', key, e);
+                return [];
+            }
+        }
+
+        function saveStorageArray(key, arr) {
+            try {
+                localStorage.setItem(key, JSON.stringify(arr));
+            } catch (e) {
+                console.error('localStorage quota exceeded:', e);
+                if (!storageWarningShown) {
+                    storageWarningShown = true;
+                    showToast('หน่วยความจำเบราว์เซอร์เต็ม ข้อมูลยังอยู่ในหน้านี้ กรุณาดาวน์โหลด CSV');
+                }
+            }
+        }
+
+        let recordedPoints = loadStorageArray(STORAGE_POINTS_KEY);
+        let hardwareLogs = loadStorageArray(STORAGE_LOGS_KEY);
+
+        hardwareLogs.forEach(row => {
+            if (typeof row.sessionId === 'number' && row.sessionId > recordingSessionId) {
+                recordingSessionId = row.sessionId;
+            }
+        });
+
+        // ============================================================
+        // 5. ฟังก์ชันช่วยเหลือด้านข้อความ CSV และ Clipboard
+        // ============================================================
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function csvEscape(val) {
+            if (val === null || val === undefined) return '""';
+            return `"${String(val).replace(/"/g, '""')}"`;
+        }
+
+        function valueOrEmpty(val) {
+            return val !== undefined && val !== null ? val : '';
+        }
+
+        function extractDeviceId(msgTopic) {
+            if (!msgTopic) return '';
+            const parts = String(msgTopic).split('/');
+            return parts[parts.length - 1] || '';
+        }
+
+        function resolveSourceFromTopic(msgTopic) {
+            const leaf = extractDeviceId(msgTopic).trim().toLowerCase();
+            if (leaf === 'mpy') return 'mpy';
+            if (leaf === 'c') return 'c';
+            return 'other';
+        }
+
+        function isWifiMode(modeVal) {
+            return typeof modeVal === 'string' && modeVal.toLowerCase().includes('wi');
+        }
+
+        function copyTextToClipboard(text, successMsg) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast(successMsg))
+                    .catch(() => fallbackCopyText(text, successMsg));
+            } else {
+                fallbackCopyText(text, successMsg);
+            }
+        }
+
+        function fallbackCopyText(text, successMsg) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (e) {
+                showToast('คัดลอกไม่สำเร็จ กรุณาดาวน์โหลด CSV แทน');
+            }
+            document.body.removeChild(ta);
+        }
+
+        // ============================================================
+        // 6. การวาดหมุดสด จุดบันทึกขนาดเท่ากัน และเส้นเชื่อม
+        // ============================================================
+        function createLiveIcon(srcKey) {
+            const s = SOURCES[srcKey];
+            return L.divIcon({
+                html: `<div class="live-pulse ${srcKey}"></div><div class="live-core ${srcKey}">${s.badge}</div>`,
+                className: 'live-marker-wrap',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+        }
+
+        function updateLiveMarker(srcKey, lat, lon, popupHtml) {
+            const s = SOURCES[srcKey];
+            if (!s) return;
+            if (!liveMarkers[srcKey]) {
+                liveMarkers[srcKey] = L.marker([lat, lon], {
+                    icon: createLiveIcon(srcKey),
+                    pane: s.livePane
+                }).bindPopup(popupHtml);
+                if (visibleLayers[srcKey]) {
+                    liveMarkers[srcKey].addTo(map);
+                }
+            } else {
+                liveMarkers[srcKey].setLatLng([lat, lon]);
+                liveMarkers[srcKey].setPopupContent(popupHtml);
+            }
+
+            if (followMode === srcKey || followMode === 'any') {
+                map.panTo([lat, lon]);
+            }
+        }
+
+        function plotRecordedPoint(pt, idx) {
+            if (pt.isStation) {
+                const pinIcon = L.divIcon({
+                    html: `<div class="station-pin">${idx + 1}</div>`,
+                    className: 'station-pin-wrapper',
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                });
+                const srcInfo = SOURCES[pt.source] ? SOURCES[pt.source].label : 'แผนที่';
+                L.marker([pt.lat, pt.lon], { icon: pinIcon, pane: 'paneStation' })
+                    .addTo(stationLayer)
+                    .bindPopup(
+                        `<b>🚏 #${idx + 1} ${escapeHtml(pt.name)}</b>` +
+                        `<br>อ้างอิง: ${escapeHtml(srcInfo)}` +
+                        `<br>Lat: ${pt.lat.toFixed(6)} / Lon: ${pt.lon.toFixed(6)}` +
+                        `${pt.note ? '<br>📝 ' + escapeHtml(pt.note) : ''}` +
+                        `<br>เวลา: ${escapeHtml(pt.time)}` +
+                        `${pt.elapsedNs !== undefined && pt.elapsedNs !== '' ? `<br>Elapsed: +${formatIntNs(pt.elapsedNs)} ns` : ''}`
+                    );
+                return;
+            }
+
+            const s = SOURCES[pt.source];
+            if (!s) return;
+
+            const wifi = isWifiMode(pt.mode);
+            const marker = L.circleMarker([pt.lat, pt.lon], {
+                pane: s.pane,
+                radius: s.radius,
+                fillColor: s.color,
+                color: wifi ? '#0f172a' : '#ffffff',
+                weight: wifi ? 1.8 : s.weight,
+                dashArray: wifi ? '3, 2' : null,
+                opacity: 1,
+                fillOpacity: s.fillOpacity
+            });
+
+            const lines = [
+                `<b style="color:${s.color}">● ${escapeHtml(s.label)}</b> (#${idx + 1})`,
+                `Lat: ${pt.lat.toFixed(6)}<br>Lon: ${pt.lon.toFixed(6)}`,
+                `Speed: ${pt.speed !== '' && pt.speed !== null && pt.speed !== undefined ? escapeHtml(pt.speed) : '-'} km/h`
+            ];
+            if (pt.accuracy !== undefined && pt.accuracy !== '') lines.push(`Accuracy: ±${Number(pt.accuracy).toFixed(1)} m`);
+            if (pt.sat !== undefined && pt.sat !== '') lines.push(`Sat: ${escapeHtml(pt.sat)}`);
+            if (pt.mode) lines.push(`Mode: <b>${escapeHtml(pt.mode)}</b>`);
+            if (pt.stationName) lines.push(`ป้าย: ${escapeHtml(pt.stationName)}`);
+            if (pt.busId) lines.push(`BusID: ${escapeHtml(pt.busId)}`);
+            if (pt.gpsUpdatedAt) lines.push(`GPS Time: ${escapeHtml(pt.gpsUpdatedAt)}`);
+            if (pt.hwTimeNs !== undefined && pt.hwTimeNs !== '') lines.push(`HW ns: ${escapeHtml(pt.hwTimeNs)}`);
+            lines.push(`รับเมื่อ: ${escapeHtml(pt.time)}`);
+            if (pt.elapsedNs !== undefined && pt.elapsedNs !== '') {
+                lines.push(`Elapsed: <b>+${formatIntNs(pt.elapsedNs)} ns</b>`);
+            }
+            if (pt.deltaNs !== undefined && pt.deltaNs !== '') {
+                lines.push(`Δ จากจุดก่อน: ${formatIntNs(pt.deltaNs)} ns`);
+            }
+            if (pt.isFreshFix === false) lines.push('<span style="color:#b45309">⚠ พิกัดเดิม (OS ยังไม่อัปเดต)</span>');
+
+            marker.bindPopup(lines.join('<br>')).addTo(pointLayers[pt.source]);
+            polylines[pt.source].addLatLng([pt.lat, pt.lon]);
+        }
+
+        function renderAllRecordedPoints() {
+            SOURCE_KEYS.forEach(k => {
+                pointLayers[k].clearLayers();
+                polylines[k].setLatLngs([]);
+            });
+            stationLayer.clearLayers();
+
+            recordedPoints.forEach((pt, idx) => plotRecordedPoint(pt, idx));
+            updateCountersUI();
+        }
+
+        function toggleLayer(srcKey) {
+            visibleLayers[srcKey] = !visibleLayers[srcKey];
+            const chip = document.querySelector(`.layer-chip[data-layer="${srcKey}"]`);
+            if (chip) chip.classList.toggle('active', visibleLayers[srcKey]);
+
+            if (visibleLayers[srcKey]) {
+                map.addLayer(pointLayers[srcKey]);
+                if (liveMarkers[srcKey]) liveMarkers[srcKey].addTo(map);
+                if (showLines) polylines[srcKey].addTo(map);
+            } else {
+                map.removeLayer(pointLayers[srcKey]);
+                if (liveMarkers[srcKey]) map.removeLayer(liveMarkers[srcKey]);
+                map.removeLayer(polylines[srcKey]);
+            }
+        }
+
+        function toggleLines() {
+            showLines = !showLines;
+            const chip = document.querySelector('.layer-chip[data-layer="lines"]');
+            if (chip) chip.classList.toggle('active', showLines);
+
+            SOURCE_KEYS.forEach(k => {
+                if (showLines && visibleLayers[k]) {
+                    polylines[k].addTo(map);
+                } else {
+                    map.removeLayer(polylines[k]);
+                }
+            });
+        }
+
+        // ============================================================
+        // 7. อัปเดตตัวนับ & การ์ดสถานะสด & แถบนาโนวินาที
+        // ============================================================
+        function getSourceCounts() {
+            const counts = { phone: 0, mpy: 0, c: 0, station: 0 };
+            recordedPoints.forEach(pt => {
+                if (pt.isStation) counts.station += 1;
+                else if (counts[pt.source] !== undefined) counts[pt.source] += 1;
+            });
+            return counts;
+        }
+
+        function updateCountersUI() {
+            const totalPts = recordedPoints.length;
+            const counts = getSourceCounts();
+            const logTotal = hardwareLogs.length;
+
+            document.getElementById('saved-count').innerText = totalPts;
+            document.getElementById('modal-saved-count').innerText = totalPts;
+            document.getElementById('cnt-phone').innerText = counts.phone;
+            document.getElementById('cnt-mpy').innerText = counts.mpy;
+            document.getElementById('cnt-c').innerText = counts.c;
+            document.getElementById('sum-phone').innerText = counts.phone;
+            document.getElementById('sum-mpy').innerText = counts.mpy;
+            document.getElementById('sum-c').innerText = counts.c;
+            document.getElementById('sum-log').innerText = logTotal;
+            document.getElementById('tab-hw-count').innerText = logTotal;
+
+            const recBadge = document.getElementById('rec-badge');
+            const btnText = document.getElementById('record-btn-text');
+
+            if (isRecording) {
+                const elapsedSec = recordingStartPerfMs !== null && CLOCK_INFO.hasPerf
+                    ? (performance.now() - recordingStartPerfMs) / 1000
+                    : (recordingStartedAtMs ? (Date.now() - recordingStartedAtMs) / 1000 : 0);
+                recBadge.innerText = `● REC ${formatDuration(elapsedSec)}`;
+                recBadge.classList.add('recording');
+                btnText.innerText = `หยุดบันทึก (P:${counts.phone} M:${counts.mpy} C:${counts.c})`;
+            } else {
+                recBadge.innerText = totalPts > 0 ? `เก็บแล้ว ${totalPts} จุด` : 'พร้อมบันทึก';
+                recBadge.classList.remove('recording');
+                btnText.innerText = 'เริ่มบันทึกพร้อมกัน (3 แหล่ง)';
+            }
+        }
+
+        function updateLiveNsTimerBar() {
+            const el = document.getElementById('ns-timer-value');
+            const stamp = captureHighResStamp();
+            if (isRecording) {
+                const eNs = calcElapsedNs(stamp);
+                const eSec = eNs !== '' ? (eNs / 1e9).toFixed(9) : '0.000000000';
+                el.innerText = `⏱ t+ ${formatIntNs(eNs)} ns (${eSec} s)`;
+                el.classList.add('rec');
+            } else {
+                el.innerText = `⏱ ${stamp.timeNsStr} (ns)`;
+                el.classList.remove('rec');
+            }
+        }
+
+        function startLiveNsTimerLoop() {
+            if (liveTimerIntervalId !== null) clearInterval(liveTimerIntervalId);
+            // อัปเดต ~12 Hz เฉพาะตอนบันทึก เพื่อประหยัดแบตมือถือ
+            liveTimerIntervalId = setInterval(updateLiveNsTimerBar, isRecording ? 83 : 1000);
+            updateLiveNsTimerBar();
+        }
+
+        function updateSourceCardsUI() {
+            const nowMs = Date.now();
+
+            // Phone card
+            const ps = latestState.phone;
+            const phoneBtn = document.getElementById('btn-phone-gps');
+            phoneBtn.innerText = phoneGpsActive ? 'เปิดอยู่' : 'เปิด GPS';
+            phoneBtn.classList.toggle('on', phoneGpsActive);
+            document.getElementById('card-phone').classList.toggle('nofix', ps.noFix);
+            if (ps.lat !== null && ps.lon !== null) {
+                document.getElementById('lat-phone').innerText = ps.lat.toFixed(6);
+                document.getElementById('lon-phone').innerText = ps.lon.toFixed(6);
+                const spText = (ps.speed !== null && ps.speed !== '') ? Number(ps.speed).toFixed(1) : '--';
+                const accText = ps.accuracy !== null ? `±${Math.round(ps.accuracy)}m` : '±--m';
+                document.getElementById('meta-phone').innerText = `${spText} km/h • ${accText}`;
+                const ageSec = ps.fixTs ? Math.floor((nowMs - ps.fixTs) / 1000) : null;
+                const ageEl = document.getElementById('age-phone');
+                if (ageSec !== null) {
+                    ageEl.innerText = ageSec <= 3 ? `สด (${ageSec}s)` : `ค้าง ${ageSec}s`;
+                    ageEl.className = `sc-age ${ageSec <= 4 ? 'live' : 'stale'}`;
+                }
+            }
+            document.getElementById('ns-phone').innerText = ps.lastDeltaNs !== ''
+                ? `Δ ${formatIntNs(ps.lastDeltaNs)} ns`
+                : (ps.lastTimeNs ? `${ps.lastTimeNs}` : 'Δ -- ns');
+
+            // Hardware cards (mpy, c)
+            ['mpy', 'c'].forEach(key => {
+                const st = latestState[key];
+                document.getElementById(`card-${key}`).classList.toggle('nofix', st.noFix);
+                const modeEl = document.getElementById(`mode-${key}`);
+                const ageEl = document.getElementById(`age-${key}`);
+
+                if (st.lat !== null && st.lon !== null) {
+                    document.getElementById(`lat-${key}`).innerText = st.lat.toFixed(6);
+                    document.getElementById(`lon-${key}`).innerText = st.lon.toFixed(6);
+                    const sp = st.speed !== null && st.speed !== '' ? Number(st.speed).toFixed(1) : '--';
+                    const tail = st.stationName ? st.stationName : (st.sat !== null && st.sat !== '' ? `Sat:${st.sat}` : st.busId || SOURCES[key].topic);
+                    document.getElementById(`meta-${key}`).innerText = `${sp} km/h • ${tail}`;
+                }
+
+                document.getElementById(`ns-${key}`).innerText = st.lastDeltaNs !== ''
+                    ? `Δ ${formatIntNs(st.lastDeltaNs)} ns`
+                    : (st.lastTimeNs ? `${st.lastTimeNs}` : 'Δ -- ns');
+
+                if (st.mode) {
+                    modeEl.innerText = st.mode;
+                    modeEl.className = `mode-pill ${isWifiMode(st.mode) ? 'wifi' : 'gps'}`;
+                } else {
+                    modeEl.className = 'mode-pill hidden';
+                }
+
+                if (st.receivedMs) {
+                    const sec = Math.max(0, Math.floor((nowMs - st.receivedMs) / 1000));
+                    if (st.noFix) {
+                        ageEl.innerText = `NO FIX (${sec}s)`;
+                        ageEl.className = 'sc-age stale';
+                    } else {
+                        ageEl.innerText = sec <= 3 ? `สด (${sec}s)` : `${sec}s ที่แล้ว`;
+                        ageEl.className = `sc-age ${sec <= 5 ? 'live' : 'stale'}`;
+                    }
+                }
+            });
+
+            const hwWarn = document.getElementById('hw-warning');
+            const warns = [];
+            if (latestState.mpy.noFix) warns.push('MPY ยังไม่ Fix ดาวเทียม');
+            if (latestState.c.noFix) warns.push('ภาษา C ยังไม่ Fix ดาวเทียม');
+            if (unknownTopicSeen) warns.push(`พบ topic อื่น: ${unknownTopicSeen} (ไม่ได้พล็อตสีหลัก)`);
+            if (warns.length > 0) {
+                hwWarn.innerText = `⚠️ ${warns.join(' • ')}`;
+                hwWarn.classList.remove('hidden');
+            } else {
+                hwWarn.classList.add('hidden');
+            }
+
+            if (isRecording) {
+                const elapsedSec = recordingStartPerfMs !== null && CLOCK_INFO.hasPerf
+                    ? (performance.now() - recordingStartPerfMs) / 1000
+                    : (recordingStartedAtMs ? (Date.now() - recordingStartedAtMs) / 1000 : 0);
+                document.getElementById('rec-badge').innerText = `● REC ${formatDuration(elapsedSec)}`;
+            }
+        }
+
+        setInterval(updateSourceCardsUI, 1000);
+
+        // ============================================================
+        // 8. บันทึกจุด & Raw Log (ใช้ timestamp เดียวกันต่อ 1 เหตุการณ์)
+        // ============================================================
+        function addLogEntry(entry, stamp, elapsedNsVal, deltaNsVal) {
+            const st = stamp || captureHighResStamp();
+            const eNs = elapsedNsVal !== undefined ? elapsedNsVal : calcElapsedNs(st);
+            const eSec = eNs !== '' ? Number((eNs / 1e9).toFixed(9)) : '';
+
+            const logItem = {
+                sessionId: entry.sessionId !== undefined ? entry.sessionId : (recordingSessionId || ''),
+                receivedDate: st.dateStr,
+                receivedTime: st.timeNsStr,
+                receivedISO: st.isoNs,
+                receivedEpochNs: st.epochNsStr,
+                elapsedNs: eNs,
+                elapsedSec: eSec,
+                deltaNs: valueOrEmpty(deltaNsVal),
+                perfNowMs: st.perfNowMs,
+                clockStepNs: valueOrEmpty(CLOCK_INFO.stepNs),
+                crossOriginIsolated: CLOCK_INFO.isolated,
+                eventType: entry.eventType || 'MQTT_RX',
+                source: entry.source || '',
+                topic: entry.topic || '',
+                deviceId: entry.deviceId || extractDeviceId(entry.topic),
+                busId: valueOrEmpty(entry.busId),
+                mode: valueOrEmpty(entry.mode),
+                lat: valueOrEmpty(entry.lat),
+                lon: valueOrEmpty(entry.lon),
+                speed: valueOrEmpty(entry.speed),
+                sat: valueOrEmpty(entry.sat),
+                accuracy: valueOrEmpty(entry.accuracy),
+                fixAgeMs: valueOrEmpty(entry.fixAgeMs),
+                fixAgeNs: valueOrEmpty(entry.fixAgeNs),
+                isFreshFix: entry.isFreshFix === true ? true : (entry.isFreshFix === false ? false : ''),
+                gpsUpdatedAt: valueOrEmpty(entry.gpsUpdatedAt),
+                hwTimeNs: valueOrEmpty(entry.hwTimeNs),
+                bssid: valueOrEmpty(entry.bssid),
+                stationName: valueOrEmpty(entry.stationName),
+                isStation: entry.isStation === true ? true : (entry.isStation === false ? false : ''),
+                manualName: valueOrEmpty(entry.manualName),
+                note: valueOrEmpty(entry.note),
+                extraFields: entry.extraFields && typeof entry.extraFields === 'object' ? entry.extraFields : {},
+                rawPayload: entry.rawPayload !== undefined ? String(entry.rawPayload) : ''
+            };
+
+            hardwareLogs.push(logItem);
+            saveStorageArray(STORAGE_LOGS_KEY, hardwareLogs);
+            updateCountersUI();
+        }
+
+        function addRecordedPoint(opts, stamp, elapsedNsVal, deltaNsVal) {
+            const st = stamp || captureHighResStamp();
+            const eNs = elapsedNsVal !== undefined ? elapsedNsVal : calcElapsedNs(st);
+            const eSec = eNs !== '' ? Number((eNs / 1e9).toFixed(9)) : '';
+            const idx = recordedPoints.length;
+
+            const pt = {
+                name: opts.name || `${SOURCES[opts.source]?.shortLabel || 'Point'} #${idx + 1}`,
+                source: opts.source || 'map',
+                busId: valueOrEmpty(opts.busId),
+                mode: valueOrEmpty(opts.mode),
+                lat: parseFloat(Number(opts.lat).toFixed(6)),
+                lon: parseFloat(Number(opts.lon).toFixed(6)),
+                speed: (opts.speed !== '' && opts.speed !== null && opts.speed !== undefined && !isNaN(Number(opts.speed)))
+                    ? parseFloat(Number(opts.speed).toFixed(2))
+                    : '',
+                sat: valueOrEmpty(opts.sat),
+                accuracy: (opts.accuracy !== undefined && opts.accuracy !== null && opts.accuracy !== '')
+                    ? parseFloat(Number(opts.accuracy).toFixed(1))
+                    : '',
+                isFreshFix: opts.isFreshFix === true ? true : (opts.isFreshFix === false ? false : ''),
+                gpsUpdatedAt: valueOrEmpty(opts.gpsUpdatedAt),
+                hwTimeNs: valueOrEmpty(opts.hwTimeNs),
+                stationName: valueOrEmpty(opts.stationName),
+                isStation: opts.isStation === true,
+                note: opts.note || '',
+                sessionId: recordingSessionId || '',
+                elapsedNs: eNs,
+                elapsedSec: eSec,
+                deltaNs: valueOrEmpty(deltaNsVal),
+                receivedEpochNs: st.epochNsStr,
+                perfNowMs: st.perfNowMs,
+                time: st.timeNsStr,
+                iso: st.isoNs
+            };
+
+            recordedPoints.push(pt);
+            saveStorageArray(STORAGE_POINTS_KEY, recordedPoints);
+            plotRecordedPoint(pt, idx);
+            updateCountersUI();
+        }
+
+        // ============================================================
+        // 9. GPS โทรศัพท์ (watchPosition + บันทึกทุก 2 วินาที)
+        // ============================================================
+        function checkPhoneEnvironment() {
+            const warn = document.getElementById('https-warning');
+            if (!window.isSecureContext) {
+                warn.innerText = '⚠️ หน้านี้ไม่ได้เปิดผ่าน HTTPS หรือ localhost — เบราว์เซอร์จะบล็อก GPS โทรศัพท์ (กรุณาอัปโหลดขึ้น GitHub Pages / Netlify / HTTPS)';
+                warn.classList.remove('hidden');
+                return false;
+            }
+            if (!('geolocation' in navigator)) {
+                warn.innerText = '⚠️ อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับ Geolocation API';
+                warn.classList.remove('hidden');
+                return false;
+            }
+            warn.classList.add('hidden');
+            return true;
+        }
+
+        function onPhonePosition(pos) {
+            const stamp = captureHighResStamp();
+            const c = pos.coords;
+            const speedKmh = (c.speed !== null && !isNaN(c.speed) && c.speed >= 0)
+                ? Number((c.speed * 3.6).toFixed(2))
+                : '';
+            latestPhoneRawPos = {
+                lat: c.latitude,
+                lon: c.longitude,
+                accuracy: c.accuracy,
+                speedMs: c.speed,
+                speedKmh: speedKmh,
+                heading: c.heading,
+                altitude: c.altitude,
+                fixTs: pos.timestamp
+            };
+
+            if (stamp.rawPerfNowMs !== null && lastLivePerfBySource.phone !== null) {
+                latestState.phone.lastDeltaNs = Math.max(0, Math.round((stamp.rawPerfNowMs - lastLivePerfBySource.phone) * 1e6));
+            }
+            lastLivePerfBySource.phone = stamp.rawPerfNowMs;
+            latestState.phone.lastTimeNs = stamp.timeNsStr;
+
+            latestState.phone.lat = c.latitude;
+            latestState.phone.lon = c.longitude;
+            latestState.phone.speed = speedKmh;
+            latestState.phone.accuracy = c.accuracy;
+            latestState.phone.fixTs = pos.timestamp;
+            latestState.phone.receivedMs = stamp.epochMs;
+            latestState.phone.noFix = false;
+
+            const fixTimeStr = `${formatTimeLocalSimple(new Date(pos.timestamp))}.${String(Math.round(pos.timestamp) % 1000).padStart(3, '0')}000000`;
+            const popupHtml =
+                `<b style="color:#2563eb">● โทรศัพท์ (GPS)</b>` +
+                `<br>Lat: ${c.latitude.toFixed(6)}<br>Lon: ${c.longitude.toFixed(6)}` +
+                `<br>Speed: ${speedKmh !== '' ? speedKmh.toFixed(1) : '-'} km/h` +
+                `<br>Accuracy: ±${c.accuracy.toFixed(1)} m` +
+                `<br>Fix Time: ${fixTimeStr}` +
+                `<br>รับเมื่อ: ${stamp.timeNsStr}`;
+            updateLiveMarker('phone', c.latitude, c.longitude, popupHtml);
+            updateSourceCardsUI();
+        }
+
+        function onPhoneError(err) {
+            const ageEl = document.getElementById('age-phone');
+            let msg = 'รับ GPS ไม่สำเร็จ';
+            if (err.code === 1) {
+                phonePermissionDenied = true;
+                msg = 'ไม่อนุญาตใช้ GPS (Permission denied)';
+                stopPhoneGPS();
+            } else if (err.code === 2) {
+                msg = 'หาสัญญาณ GPS ไม่พบ';
+            } else if (err.code === 3) {
+                msg = 'หมดเวลารอ GPS (กำลังลองใหม่)';
+            }
+            latestState.phone.noFix = true;
+            ageEl.innerText = msg;
+            ageEl.className = 'sc-age stale';
+            showToast(msg);
+        }
+
+        function startPhoneGPS() {
+            if (!checkPhoneEnvironment()) return false;
+            if (phoneGpsActive) return true;
+            phonePermissionDenied = false;
+
+            document.getElementById('age-phone').innerText = 'กำลังหาสัญญาณ...';
+            phoneWatchId = navigator.geolocation.watchPosition(onPhonePosition, onPhoneError, {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 15000
+            });
+            phoneGpsActive = true;
+            updateSourceCardsUI();
+            showToast('เปิด GPS โทรศัพท์แล้ว (บันทึกทุก 2 วินาทีเมื่อกดเริ่ม)');
+            return true;
+        }
+
+        function stopPhoneGPS() {
+            if (phoneWatchId !== null) {
+                navigator.geolocation.clearWatch(phoneWatchId);
+                phoneWatchId = null;
+            }
+            phoneGpsActive = false;
+            updateSourceCardsUI();
+        }
+
+        function togglePhoneGPS() {
+            if (phoneGpsActive) {
+                stopPhoneGPS();
+                showToast('ปิดการติดตาม GPS โทรศัพท์แล้ว');
+            } else {
+                startPhoneGPS();
+            }
+        }
+
+        function recordPhoneSample() {
+            if (!isRecording) return;
+            const stamp = captureHighResStamp();
+            const elapsedNs = calcElapsedNs(stamp);
+            phoneSeq += 1;
+
+            if (!latestPhoneRawPos) {
+                const deltaNs = computeAndAdvanceDeltaNs('phone', stamp);
+                latestState.phone.lastDeltaNs = deltaNs;
+                latestState.phone.lastTimeNs = stamp.timeNsStr;
+                addLogEntry({
+                    source: 'phone',
+                    eventType: 'PHONE_NO_FIX',
+                    topic: SOURCES.phone.topic,
+                    deviceId: 'phone',
+                    busId: 'phone',
+                    mode: 'GPS',
+                    isStation: false,
+                    note: 'ยังไม่ได้รับสัญญาณ GPS จากโทรศัพท์ในรอบนี้',
+                    extraFields: { seq: phoneSeq },
+                    rawPayload: JSON.stringify({ source: 'phone', seq: phoneSeq, status: 'NO_FIX', elapsedNs })
+                }, stamp, elapsedNs, deltaNs);
+                return;
+            }
+
+            const p = latestPhoneRawPos;
+            const deltaNs = computeAndAdvanceDeltaNs('phone', stamp);
+            latestState.phone.lastDeltaNs = deltaNs;
+            latestState.phone.lastTimeNs = stamp.timeNsStr;
+
+            let fixAgeNs = '';
+            if (stamp.epochNsBig !== null) {
+                const fixEpochNsBig = BigInt(Math.round(p.fixTs)) * 1000000n;
+                const diffBig = stamp.epochNsBig > fixEpochNsBig ? stamp.epochNsBig - fixEpochNsBig : 0n;
+                fixAgeNs = diffBig <= 9007199254740991n ? Number(diffBig) : diffBig.toString();
+            } else {
+                fixAgeNs = Math.max(0, Math.round((stamp.epochMs - p.fixTs) * 1e6));
+            }
+            const fixAgeMs = Math.max(0, Math.round(stamp.epochMs - p.fixTs));
+            const isFreshFix = p.fixTs !== lastLoggedPhoneFixTs;
+            lastLoggedPhoneFixTs = p.fixTs;
+
+            const fixDate = new Date(p.fixTs);
+            const gpsUpdatedAt = `${formatTimeLocalSimple(fixDate)}.${String(fixDate.getMilliseconds()).padStart(3, '0')}`;
+
+            const extra = { seq: phoneSeq };
+            if (p.heading !== null && !isNaN(p.heading)) extra.heading = Number(p.heading.toFixed(1));
+            if (p.altitude !== null && !isNaN(p.altitude)) extra.altitude = Number(p.altitude.toFixed(1));
+
+            const rawObj = {
+                source: 'phone',
+                seq: phoneSeq,
+                lat: Number(p.lat.toFixed(7)),
+                lon: Number(p.lon.toFixed(7)),
+                speed: p.speedKmh,
+                accuracy: Number(p.accuracy.toFixed(1)),
+                fixAgeMs: fixAgeMs,
+                fixAgeNs: fixAgeNs,
+                elapsedNs: elapsedNs,
+                deltaNs: deltaNs,
+                isFreshFix: isFreshFix,
+                updatedAt: gpsUpdatedAt
+            };
+
+            addRecordedPoint({
+                source: 'phone',
+                busId: 'phone',
+                mode: 'GPS',
+                lat: p.lat,
+                lon: p.lon,
+                speed: p.speedKmh,
+                accuracy: p.accuracy,
+                isFreshFix: isFreshFix,
+                gpsUpdatedAt: gpsUpdatedAt,
+                isStation: false
+            }, stamp, elapsedNs, deltaNs);
+
+            addLogEntry({
+                source: 'phone',
+                eventType: 'PHONE_GPS_FIX',
+                topic: SOURCES.phone.topic,
+                deviceId: 'phone',
+                busId: 'phone',
+                mode: 'GPS',
+                lat: Number(p.lat.toFixed(7)),
+                lon: Number(p.lon.toFixed(7)),
+                speed: p.speedKmh,
+                accuracy: Number(p.accuracy.toFixed(1)),
+                fixAgeMs: fixAgeMs,
+                fixAgeNs: fixAgeNs,
+                isFreshFix: isFreshFix,
+                gpsUpdatedAt: gpsUpdatedAt,
+                isStation: false,
+                extraFields: extra,
+                rawPayload: JSON.stringify(rawObj)
+            }, stamp, elapsedNs, deltaNs);
+        }
+
+        async function requestWakeLock() {
+            if (!('wakeLock' in navigator)) return;
+            try {
+                wakeLockSentinel = await navigator.wakeLock.request('screen');
+            } catch (e) {
+                console.warn('WakeLock unavailable:', e);
+            }
+        }
+
+        function releaseWakeLock() {
+            if (wakeLockSentinel) {
+                wakeLockSentinel.release().catch(() => {});
+                wakeLockSentinel = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && isRecording) {
+                requestWakeLock();
+            }
+        });
+
+        // ============================================================
+        // 10. เริ่ม / หยุด บันทึกพร้อมกันทั้ง 3 แหล่ง
+        // ============================================================
+        function toggleRecording() {
+            const btn = document.getElementById('btn-record-toggle');
+            const icon = document.getElementById('record-icon');
+
+            if (!isRecording) {
+                const startStamp = captureHighResStamp();
+                isRecording = true;
+                recordingSessionId += 1;
+                recordingStartedAtMs = startStamp.epochMs;
+                recordingStartPerfMs = startStamp.rawPerfNowMs;
+                phoneSeq = 0;
+                lastLoggedPhoneFixTs = null;
+                lastRecordedPerfBySource = { phone: null, mpy: null, c: null };
+                lastRecordedEpochMsBySource = { phone: null, mpy: null, c: null };
+
+                btn.classList.remove('btn-record-start');
+                btn.classList.add('btn-record-stop');
+                icon.innerText = '⏹️';
+
+                addLogEntry({
+                    sessionId: recordingSessionId,
+                    source: 'system',
+                    eventType: 'SESSION_START',
+                    note: `เริ่มบันทึกพร้อมกัน 3 แหล่ง (รอบที่ ${recordingSessionId} • Phone ทุก ${PHONE_INTERVAL_MS / 1000}s • หน่วย ns)`,
+                    rawPayload: ''
+                }, startStamp, 0, '');
+
+                if (!phoneGpsActive && !phonePermissionDenied) {
+                    startPhoneGPS();
+                }
+
+                recordPhoneSample();
+                phoneIntervalId = setInterval(recordPhoneSample, PHONE_INTERVAL_MS);
+                startLiveNsTimerLoop();
+                requestWakeLock();
+
+                showToast(`เริ่มบันทึกรอบที่ ${recordingSessionId} (Phone ทุก 2s + MPY + C • หน่วย ns)`);
+            } else {
+                const stopStamp = captureHighResStamp();
+                const stopElapsedNs = calcElapsedNs(stopStamp);
+                if (phoneIntervalId !== null) {
+                    clearInterval(phoneIntervalId);
+                    phoneIntervalId = null;
+                }
+                releaseWakeLock();
+
+                addLogEntry({
+                    sessionId: recordingSessionId,
+                    source: 'system',
+                    eventType: 'SESSION_STOP',
+                    note: `หยุดบันทึก (รอบที่ ${recordingSessionId})`,
+                    rawPayload: ''
+                }, stopStamp, stopElapsedNs, '');
+
+                isRecording = false;
+                recordingStartedAtMs = null;
+                recordingStartPerfMs = null;
+                startLiveNsTimerLoop();
+
+                btn.classList.remove('btn-record-stop');
+                btn.classList.add('btn-record-start');
+                icon.innerText = '⏺️';
+                const counts = getSourceCounts();
+                showToast(`หยุดบันทึกแล้ว • Phone:${counts.phone} MPY:${counts.mpy} C:${counts.c}`);
+            }
+
+            updateCountersUI();
+            updateSourceCardsUI();
+        }
+
+        // ============================================================
+        // 11. ควบคุมการเลื่อนแผนที่ & ล้างข้อมูล
+        // ============================================================
+        map.on('dragstart', () => {
+            if (followMode !== 'off') {
+                followMode = 'off';
+                updateFollowBtnUI();
+            }
+        });
+
+        function updateFollowBtnUI() {
+            const btn = document.getElementById('btn-follow');
+            const label = document.getElementById('follow-label');
+            const labels = {
+                phone: 'ตาม: Phone',
+                mpy: 'ตาม: MPY',
+                c: 'ตาม: C',
+                any: 'ตาม: ล่าสุด',
+                off: 'ตาม: ปิด'
+            };
+            label.innerText = labels[followMode] || 'ตาม: ปิด';
+            btn.classList.toggle('active', followMode !== 'off');
+        }
+
+        function cycleFollowMode() {
+            const idx = FOLLOW_ORDER.indexOf(followMode);
+            followMode = FOLLOW_ORDER[(idx + 1) % FOLLOW_ORDER.length];
+            updateFollowBtnUI();
+
+            if (followMode !== 'off' && followMode !== 'any') {
+                const st = latestState[followMode];
+                if (st && st.lat !== null && st.lon !== null) {
+                    map.panTo([st.lat, st.lon]);
+                }
+            }
+            showToast(`โหมดติดตามแผนที่: ${document.getElementById('follow-label').innerText}`);
+        }
+
+        function goToNPRU() {
+            followMode = 'off';
+            updateFollowBtnUI();
+            map.setView(NPRU_CENTER, 17);
+        }
+
+        function copySourceCoord(srcKey) {
+            const st = latestState[srcKey];
+            if (!st || st.lat === null || st.lon === null) {
+                if (srcKey === 'phone' && !phoneGpsActive) {
+                    startPhoneGPS();
+                    return;
+                }
+                return showToast(`ยังไม่มีพิกัดจาก ${SOURCES[srcKey].label}`);
+            }
+            const text = `${st.lat.toFixed(6)}, ${st.lon.toFixed(6)}`;
+            copyTextToClipboard(text, `คัดลอกพิกัด ${SOURCES[srcKey].shortLabel}: ${text}`);
+        }
+
+        function clearAllRecorded() {
+            if (recordedPoints.length === 0 && hardwareLogs.length === 0) {
+                return showToast('ไม่มีข้อมูลที่บันทึกไว้');
+            }
+            if (confirm(`ต้องการล้างพิกัดที่บันทึก ${recordedPoints.length} จุด และข้อมูลดิบ ${hardwareLogs.length} รายการ ใช่หรือไม่?`)) {
+                const resetStamp = captureHighResStamp();
+                recordedPoints = [];
+                hardwareLogs = [];
+                recordingSessionId = 0;
+                recordingStartedAtMs = isRecording ? resetStamp.epochMs : null;
+                recordingStartPerfMs = isRecording ? resetStamp.rawPerfNowMs : null;
+                phoneSeq = 0;
+                lastLoggedPhoneFixTs = null;
+                lastRecordedPerfBySource = { phone: null, mpy: null, c: null };
+                lastRecordedEpochMsBySource = { phone: null, mpy: null, c: null };
+                storageWarningShown = false;
+                localStorage.removeItem(STORAGE_POINTS_KEY);
+                localStorage.removeItem(STORAGE_LOGS_KEY);
+                renderAllRecordedPoints();
+                showToast('ล้างข้อมูลทั้งหมดแล้ว');
+            }
+        }
+
+        // ============================================================
+        // 12. เชื่อมต่อ HiveMQ Cloud (Subscribe Only: npru/ev/mpy & npru/ev/c)
+        // ============================================================
+        const host = '772cedfd53934e2190d8c30958766728.s1.eu.hivemq.cloud';
+        const port = 8884;
+        const subscribeTopic = 'npru/ev/+';
+
+        const client = mqtt.connect(`wss://${host}:${port}/mqtt`, {
+            username: 'webapp',
+            password: '12345678',
+            clientId: 'survey_3way_' + Math.random().toString(16).substr(2, 8)
+        });
+
+        const statusDot = document.getElementById('status-dot');
+        const connText = document.getElementById('conn-text');
+
+        client.on('connect', () => {
+            statusDot.classList.add('online');
+            connText.innerText = 'HiveMQ Online • รอ npru/ev/mpy, npru/ev/c';
+            connText.classList.remove('warn');
+            client.subscribe(subscribeTopic);
+        });
+
+        client.on('offline', () => {
+            statusDot.classList.remove('online');
+            connText.innerText = 'ขาดการเชื่อมต่อ (Offline)';
+            connText.classList.add('warn');
+        });
+
+        client.on('error', (err) => {
+            statusDot.classList.remove('online');
+            connText.innerText = 'เชื่อมต่อ HiveMQ ผิดพลาด';
+            connText.classList.add('warn');
+            console.error(err);
+        });
+
+        const HW_NS_KEYS = ['ts_ns', 'time_ns', 'timestamp_ns', 'uptime_ns', 'tx_ns', 'gps_ns'];
+        const STANDARD_KEYS = new Set([
+            'busID', 'busId', 'lat', 'lon', 'lng', 'speed', 'sat',
+            'updatedAt', 'mode', 'bssid', 'stationName',
+            ...HW_NS_KEYS
+        ]);
+
+        function extractHwTimeNs(data) {
+            for (const k of HW_NS_KEYS) {
+                if (data[k] !== undefined && data[k] !== null && data[k] !== '') {
+                    return String(data[k]);
+                }
+            }
+            return '';
+        }
+
+        client.on('message', (msgTopic, message) => {
+            // จับเวลาทันทีบรรทัดแรกเมื่อแพ็กเก็ตเข้า
+            const stamp = captureHighResStamp();
+            const elapsedNs = calcElapsedNs(stamp);
+            const rawText = message.toString();
+            const source = resolveSourceFromTopic(msgTopic);
+            const simpleTime = formatTimeLocalSimple(stamp.date);
+
+            if (source === 'other') {
+                unknownTopicSeen = msgTopic;
+                connText.innerText = `⚠ พบ topic อื่น: ${msgTopic}`;
+                connText.classList.add('warn');
+            } else {
+                connText.innerText = `ล่าสุด: ${msgTopic} (${simpleTime})`;
+                connText.classList.remove('warn');
+            }
+
+            let data;
+            try {
+                data = JSON.parse(rawText);
+            } catch (e) {
+                if (isRecording) {
+                    addLogEntry({
+                        source: source,
+                        eventType: 'MQTT_INVALID_JSON',
+                        topic: msgTopic,
+                        note: `JSON Parse Error: ${e.message}`,
+                        rawPayload: rawText
+                    }, stamp, elapsedNs, '');
+                }
+                return;
+            }
+
+            if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                if (isRecording) {
+                    addLogEntry({
+                        source: source,
+                        eventType: 'MQTT_NON_OBJECT',
+                        topic: msgTopic,
+                        note: 'Payload เป็น JSON แต่ไม่ใช่ Object',
+                        rawPayload: rawText
+                    }, stamp, elapsedNs, '');
+                }
+                return;
+            }
+
+            const extraFields = {};
+            Object.keys(data).forEach(k => {
+                if (!STANDARD_KEYS.has(k)) {
+                    const v = data[k];
+                    extraFields[k] = (v !== null && typeof v === 'object') ? JSON.stringify(v) : v;
+                }
+            });
+
+            const busId = data.busID !== undefined ? data.busID : (data.busId !== undefined ? data.busId : '');
+            const mode = data.mode !== undefined ? String(data.mode) : '';
+            const hwTimeNs = extractHwTimeNs(data);
+            const lonRaw = data.lon !== undefined ? data.lon : data.lng;
+            const rawLat = parseFloat(data.lat);
+            const rawLon = parseFloat(lonRaw);
+            const speedParsed = data.speed !== undefined && data.speed !== null && data.speed !== ''
+                ? parseFloat(data.speed)
+                : '';
+
+            const isValidFix = !isNaN(rawLat) && !isNaN(rawLon) &&
+                !(rawLat === 0 && rawLon === 0) &&
+                Math.abs(rawLat) <= 90 && Math.abs(rawLon) <= 180;
+
+            let deltaNs = '';
+            if (source === 'mpy' || source === 'c') {
+                if (isRecording) {
+                    deltaNs = computeAndAdvanceDeltaNs(source, stamp);
+                } else if (stamp.rawPerfNowMs !== null && lastLivePerfBySource[source] !== null) {
+                    deltaNs = Math.max(0, Math.round((stamp.rawPerfNowMs - lastLivePerfBySource[source]) * 1e6));
+                }
+                lastLivePerfBySource[source] = stamp.rawPerfNowMs;
+
+                latestState[source].receivedMs = stamp.epochMs;
+                latestState[source].lastDeltaNs = deltaNs;
+                latestState[source].lastTimeNs = stamp.timeNsStr;
+                latestState[source].mode = mode;
+                latestState[source].busId = busId;
+                latestState[source].stationName = data.stationName || '';
+                latestState[source].updatedAt = data.updatedAt || '';
+                latestState[source].sat = data.sat !== undefined ? data.sat : '';
+            }
+
+            if (!isValidFix) {
+                if (source === 'mpy' || source === 'c') {
+                    latestState[source].noFix = true;
+                    updateSourceCardsUI();
+                }
+                if (isRecording) {
+                    addLogEntry({
+                        source: source,
+                        eventType: 'MQTT_NO_FIX',
+                        topic: msgTopic,
+                        busId: busId,
+                        mode: mode,
+                        lat: data.lat,
+                        lon: lonRaw,
+                        speed: data.speed,
+                        sat: data.sat,
+                        gpsUpdatedAt: data.updatedAt,
+                        hwTimeNs: hwTimeNs,
+                        bssid: data.bssid,
+                        stationName: data.stationName,
+                        isStation: false,
+                        note: 'พิกัดไม่ถูกต้องหรือยังไม่ Fix ดาวเทียม',
+                        extraFields: extraFields,
+                        rawPayload: rawText
+                    }, stamp, elapsedNs, deltaNs);
+                }
+                return;
+            }
+
+            if (source === 'mpy' || source === 'c') {
+                latestState[source].lat = rawLat;
+                latestState[source].lon = rawLon;
+                latestState[source].speed = (speedParsed !== '' && !isNaN(speedParsed)) ? speedParsed : '';
+                latestState[source].noFix = false;
+
+                const s = SOURCES[source];
+                const popupLines = [
+                    `<b style="color:${s.color}">● ${escapeHtml(s.label)}</b> (${escapeHtml(msgTopic)})`,
+                    `Lat: ${rawLat.toFixed(6)}<br>Lon: ${rawLon.toFixed(6)}`,
+                    `Speed: ${latestState[source].speed !== '' ? Number(latestState[source].speed).toFixed(1) : '-'} km/h`
+                ];
+                if (mode) popupLines.push(`Mode: <b>${escapeHtml(mode)}</b>`);
+                if (data.stationName) popupLines.push(`ป้าย: ${escapeHtml(data.stationName)}`);
+                if (data.sat !== undefined) popupLines.push(`Sat: ${escapeHtml(data.sat)}`);
+                if (busId) popupLines.push(`BusID: ${escapeHtml(busId)}`);
+                if (data.updatedAt) popupLines.push(`GPS Time: ${escapeHtml(data.updatedAt)}`);
+                if (hwTimeNs) popupLines.push(`HW ns: ${escapeHtml(hwTimeNs)}`);
+                popupLines.push(`รับเมื่อ: ${stamp.timeNsStr}`);
+                if (deltaNs !== '') popupLines.push(`Δ: ${formatIntNs(deltaNs)} ns`);
+
+                updateLiveMarker(source, rawLat, rawLon, popupLines.join('<br>'));
+                updateSourceCardsUI();
+
+                if (isRecording) {
+                    addRecordedPoint({
+                        source: source,
+                        busId: busId,
+                        mode: mode,
+                        lat: rawLat,
+                        lon: rawLon,
+                        speed: (speedParsed !== '' && !isNaN(speedParsed)) ? speedParsed : '',
+                        sat: data.sat,
+                        gpsUpdatedAt: data.updatedAt,
+                        hwTimeNs: hwTimeNs,
+                        stationName: data.stationName,
+                        isStation: false
+                    }, stamp, elapsedNs, deltaNs);
+                }
+            }
+
+            if (isRecording) {
+                addLogEntry({
+                    source: source,
+                    eventType: source === 'other' ? 'MQTT_OTHER_TOPIC' : 'MQTT_GPS_FIX',
+                    topic: msgTopic,
+                    busId: busId,
+                    mode: mode,
+                    lat: data.lat,
+                    lon: lonRaw,
+                    speed: data.speed,
+                    sat: data.sat,
+                    gpsUpdatedAt: data.updatedAt,
+                    hwTimeNs: hwTimeNs,
+                    bssid: data.bssid,
+                    stationName: data.stationName,
+                    isStation: false,
+                    note: source === 'other' ? `Topic ไม่ตรง npru/ev/mpy หรือ npru/ev/c` : '',
+                    extraFields: extraFields,
+                    rawPayload: rawText
+                }, stamp, elapsedNs, deltaNs);
+            }
+        });
+
+        // ============================================================
+        // 13. ปักป้ายจุดจอด
+        // ============================================================
+        function resolveAnchorCoord(anchor) {
+            if (anchor !== 'map' && latestState[anchor] && latestState[anchor].lat !== null && latestState[anchor].lon !== null) {
+                return {
+                    lat: latestState[anchor].lat,
+                    lon: latestState[anchor].lon,
+                    speed: latestState[anchor].speed ?? '',
+                    label: SOURCES[anchor].label,
+                    source: anchor
+                };
+            }
+            const c = map.getCenter();
+            return { lat: c.lat, lon: c.lng, speed: '', label: 'กึ่งกลางแผนที่', source: 'map' };
+        }
+
+        function updateTagCoordPreview() {
+            const info = resolveAnchorCoord(selectedTagAnchor);
+            document.getElementById('preview-coord-text').innerText =
+                `${info.label}: ${info.lat.toFixed(6)}, ${info.lon.toFixed(6)}`;
+        }
+
+        function selectTagAnchor(anchor) {
+            selectedTagAnchor = anchor;
+            document.querySelectorAll('.anchor-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.anchor === anchor);
+            });
+            updateTagCoordPreview();
+        }
+
+        function openTagModal() {
+            if (latestState.phone.lat !== null) selectedTagAnchor = 'phone';
+            else if (latestState.mpy.lat !== null) selectedTagAnchor = 'mpy';
+            else if (latestState.c.lat !== null) selectedTagAnchor = 'c';
+            else selectedTagAnchor = 'map';
+
+            document.querySelectorAll('.anchor-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.anchor === selectedTagAnchor);
+            });
+            updateTagCoordPreview();
+            document.getElementById('input-point-name').value = '';
+            document.getElementById('input-point-note').value = '';
+            document.getElementById('modal-tag').classList.remove('hidden');
+        }
+
+        function selectPreset(name) {
+            document.getElementById('input-point-name').value = name;
+        }
+
+        function confirmTagPoint() {
+            const nameInput = document.getElementById('input-point-name').value.trim();
+            const noteInput = document.getElementById('input-point-note').value.trim();
+            if (!nameInput) return showToast('กรุณาเลือกหรือพิมพ์ชื่อป้ายก่อน');
+
+            const stamp = captureHighResStamp();
+            const elapsedNs = calcElapsedNs(stamp);
+            const info = resolveAnchorCoord(selectedTagAnchor);
+
+            addRecordedPoint({
+                source: info.source,
+                lat: info.lat,
+                lon: info.lon,
+                speed: info.speed,
+                isStation: true,
+                name: nameInput,
+                note: noteInput
+            }, stamp, elapsedNs, '');
+
+            if (isRecording) {
+                addLogEntry({
+                    source: info.source,
+                    eventType: 'MANUAL_TAG',
+                    lat: parseFloat(info.lat.toFixed(6)),
+                    lon: parseFloat(info.lon.toFixed(6)),
+                    speed: info.speed,
+                    isStation: true,
+                    manualName: nameInput,
+                    note: noteInput,
+                    rawPayload: ''
+                }, stamp, elapsedNs, '');
+            }
+
+            closeModal('modal-tag');
+            showToast(`ปักป้าย "${nameInput}" (${info.label}) แล้ว`);
+        }
+
+        // ============================================================
+        // 14. Modal รายการ / ตัวกรอง / Export CSV & JS
+        // ============================================================
+        function switchListTab(tab) {
+            activeListTab = tab;
+            document.getElementById('tab-points').classList.toggle('active', tab === 'points');
+            document.getElementById('tab-hwlog').classList.toggle('active', tab === 'hwlog');
+            renderSavedModalContent();
+        }
+
+        function setListFilter(filterKey) {
+            activeListFilter = filterKey;
+            document.querySelectorAll('.filter-chip').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filter === filterKey);
+            });
+            renderSavedModalContent();
+        }
+
+        function openSavedModal() {
+            renderSavedModalContent();
+            document.getElementById('modal-list').classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function getLogBadgeInfo(row) {
+            if (row.eventType === 'MQTT_NO_FIX' || row.eventType === 'PHONE_NO_FIX') return { cls: 'nofix', label: 'NO FIX' };
+            if (row.eventType === 'MQTT_INVALID_JSON') return { cls: 'err', label: 'BAD JSON' };
+            if (row.eventType === 'MQTT_NON_OBJECT') return { cls: 'err', label: 'NON-OBJ' };
+            if (row.eventType === 'MANUAL_TAG') return { cls: 'tag', label: 'ปักป้าย' };
+            if (row.eventType === 'SESSION_START') return { cls: 'session', label: 'เริ่มบันทึก' };
+            if (row.eventType === 'SESSION_STOP') return { cls: 'session', label: 'หยุดบันทึก' };
+            if (row.source === 'phone') return { cls: 'phone', label: 'PHONE' };
+            if (row.source === 'mpy') return { cls: 'mpy', label: 'MPY' };
+            if (row.source === 'c') return { cls: 'c', label: 'C' };
+            return { cls: 'other', label: row.eventType || 'OTHER' };
+        }
+
+        function renderSavedModalContent() {
+            const container = document.getElementById('saved-list-container');
+
+            if (activeListTab === 'points') {
+                const items = recordedPoints
+                    .map((pt, origIdx) => ({ pt, origIdx }))
+                    .filter(({ pt }) => activeListFilter === 'all' || pt.source === activeListFilter);
+
+                if (items.length === 0) {
+                    container.innerHTML = '<div class="empty-state">ยังไม่มีจุดในตัวกรองนี้<br>กด "เริ่มบันทึกพร้อมกัน (3 แหล่ง)" เพื่อเริ่มเก็บข้อมูล</div>';
+                    return;
+                }
+
+                const recent = items.slice(-MAX_PREVIEW_ITEMS).reverse();
+                const hint = items.length > MAX_PREVIEW_ITEMS
+                    ? `<div class="log-hint">แสดงล่าสุด ${MAX_PREVIEW_ITEMS} รายการ จาก ${items.length} จุด (ไฟล์ CSV จะมีครบทั้งหมด)</div>`
+                    : '';
+
+                container.innerHTML = hint + recent.map(({ pt, origIdx }) => {
+                    const sLabel = SOURCES[pt.source]?.shortLabel || 'MAP';
+                    const cls = pt.isStation ? 'is-station' : `src-${pt.source}`;
+                    const meta = [
+                        pt.speed !== '' && pt.speed !== undefined ? `${pt.speed} km/h` : null,
+                        pt.mode ? pt.mode : null,
+                        pt.accuracy !== '' && pt.accuracy !== undefined ? `±${pt.accuracy}m` : null
+                    ].filter(Boolean).join(' • ');
+                    const nsParts = [pt.time];
+                    if (pt.elapsedNs !== undefined && pt.elapsedNs !== '') nsParts.push(`+${formatIntNs(pt.elapsedNs)} ns`);
+                    if (pt.deltaNs !== undefined && pt.deltaNs !== '') nsParts.push(`Δ${formatIntNs(pt.deltaNs)} ns`);
+                    return `
+                        <div class="saved-item ${cls}">
+                            <div class="saved-item-info" onclick="focusSavedPoint(${pt.lat}, ${pt.lon})">
+                                <div class="saved-item-title">${pt.isStation ? '🚏 ' : `[${escapeHtml(sLabel)}] `}${origIdx + 1}. ${escapeHtml(pt.name)}</div>
+                                <div class="saved-item-coord">${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)}${meta ? ` (${escapeHtml(meta)})` : ''}</div>
+                                <div class="saved-item-ns">${escapeHtml(nsParts.join(' • '))}</div>
+                                ${pt.note ? `<div class="saved-item-note">📝 ${escapeHtml(pt.note)}</div>` : ''}
+                            </div>
+                            <button class="del-btn" onclick="deleteSavedPoint(${origIdx})" title="ลบจุดนี้">🗑️</button>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                const items = hardwareLogs
+                    .map((row, origIdx) => ({ row, origIdx }))
+                    .filter(({ row }) => activeListFilter === 'all' || row.source === activeListFilter);
+
+                if (items.length === 0) {
+                    container.innerHTML = '<div class="empty-state">ยังไม่มีข้อมูลดิบในตัวกรองนี้<br>เมื่อกดเริ่มบันทึก ทุกแพ็กเก็ตจาก Phone / MPY / C จะมาโผล่ที่นี่</div>';
+                    return;
+                }
+
+                const recent = items.slice(-MAX_PREVIEW_ITEMS).reverse();
+                const hint = items.length > MAX_PREVIEW_ITEMS
+                    ? `<div class="log-hint">แสดงล่าสุด ${MAX_PREVIEW_ITEMS} รายการ จาก ${items.length} รายการ (ไฟล์ CSV จะมีครบทั้งหมด)</div>`
+                    : '';
+
+                container.innerHTML = hint + recent.map(({ row, origIdx }) => {
+                    const badge = getLogBadgeInfo(row);
+                    const metaParts = [];
+                    if (row.topic) metaParts.push(row.topic);
+                    if (row.mode) metaParts.push(`mode:${row.mode}`);
+                    if (row.accuracy !== '' && row.accuracy !== undefined) metaParts.push(`±${row.accuracy}m`);
+                    if (row.deltaNs !== '' && row.deltaNs !== undefined) metaParts.push(`Δ${formatIntNs(row.deltaNs)}ns`);
+                    if (row.fixAgeNs !== '' && row.fixAgeNs !== undefined) metaParts.push(`fixAge:${formatIntNs(row.fixAgeNs)}ns`);
+                    else if (row.fixAgeMs !== '' && row.fixAgeMs !== undefined) metaParts.push(`fixAge:${row.fixAgeMs}ms`);
+                    if (row.hwTimeNs) metaParts.push(`hw:${row.hwTimeNs}`);
+                    if (row.manualName) metaParts.push(`ป้าย:${row.manualName}`);
+                    if (row.note) metaParts.push(row.note);
+                    const eNsText = (row.elapsedNs !== '' && row.elapsedNs !== undefined)
+                        ? ` (+${formatIntNs(row.elapsedNs)} ns)`
+                        : (row.elapsedSec !== '' && row.elapsedSec !== undefined ? ` (+${row.elapsedSec}s)` : '');
+                    return `
+                        <div class="log-item src-${escapeHtml(row.source || 'other')}">
+                            <div class="log-item-head">
+                                <span><span class="log-badge ${badge.cls}">${escapeHtml(badge.label)}</span> #${origIdx + 1} (รอบ ${escapeHtml(row.sessionId)})</span>
+                                <span>${escapeHtml(row.receivedTime)}${escapeHtml(eNsText)}</span>
+                            </div>
+                            ${metaParts.length ? `<div class="log-meta">${escapeHtml(metaParts.join(' • '))}</div>` : ''}
+                            ${row.rawPayload ? `<div class="log-raw">${escapeHtml(row.rawPayload)}</div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function focusSavedPoint(lat, lon) {
+            followMode = 'off';
+            updateFollowBtnUI();
+            closeModal('modal-list');
+            map.setView([lat, lon], 19);
+        }
+
+        function deleteSavedPoint(origIndex) {
+            recordedPoints.splice(origIndex, 1);
+            saveStorageArray(STORAGE_POINTS_KEY, recordedPoints);
+            renderAllRecordedPoints();
+            renderSavedModalContent();
+        }
+
+        function triggerCSVDownload(csvContent, filename) {
+            const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function buildUnifiedCSV() {
+            const extraKeysSet = new Set();
+            hardwareLogs.forEach(row => {
+                if (row.extraFields && typeof row.extraFields === 'object') {
+                    Object.keys(row.extraFields).forEach(k => extraKeysSet.add(k));
+                }
+            });
+            const extraKeys = Array.from(extraKeysSet).sort();
+
+            const headers = [
+                'No', 'SessionId', 'ReceivedDate', 'ReceivedTimeNs', 'ReceivedISO', 'ReceivedEpochNs',
+                'ElapsedNs', 'ElapsedSec', 'DeltaNs_SameSource', 'PerfNow_ms', 'ClockStep_ns', 'CrossOriginIsolated',
+                'EventType', 'Source', 'Topic', 'DeviceId', 'BusID', 'Mode',
+                'Lat', 'Lon', 'Speed_kmh', 'Sat', 'Accuracy_m', 'FixAge_ms', 'FixAge_ns', 'IsFreshFix',
+                'GPS_UpdatedAt', 'HW_TimeNs', 'BSSID', 'StationName', 'IsStation', 'ManualName', 'Note',
+                ...extraKeys.map(k => `Extra_${k}`),
+                'RawPayload'
+            ];
+
+            const lines = [headers.map(csvEscape).join(',')];
+            hardwareLogs.forEach((row, i) => {
+                const extras = row.extraFields || {};
+                lines.push([
+                    i + 1,
+                    row.sessionId,
+                    row.receivedDate,
+                    row.receivedTime,
+                    row.receivedISO,
+                    valueOrEmpty(row.receivedEpochNs),
+                    valueOrEmpty(row.elapsedNs),
+                    row.elapsedSec,
+                    valueOrEmpty(row.deltaNs),
+                    valueOrEmpty(row.perfNowMs),
+                    valueOrEmpty(row.clockStepNs),
+                    valueOrEmpty(row.crossOriginIsolated),
+                    row.eventType,
+                    row.source,
+                    row.topic,
+                    row.deviceId,
+                    row.busId,
+                    row.mode,
+                    row.lat,
+                    row.lon,
+                    row.speed,
+                    row.sat,
+                    row.accuracy,
+                    row.fixAgeMs,
+                    valueOrEmpty(row.fixAgeNs),
+                    row.isFreshFix,
+                    row.gpsUpdatedAt,
+                    valueOrEmpty(row.hwTimeNs),
+                    row.bssid,
+                    row.stationName,
+                    row.isStation,
+                    row.manualName,
+                    row.note,
+                    ...extraKeys.map(k => valueOrEmpty(extras[k])),
+                    row.rawPayload
+                ].map(csvEscape).join(','));
+            });
+            return lines.join('\r\n');
+        }
+
+        function buildPointsCSV() {
+            const headers = [
+                'No', 'SessionId', 'Source', 'BusID', 'Mode', 'Name',
+                'Latitude', 'Longitude', 'Speed_kmh', 'Sat', 'Accuracy_m',
+                'IsFreshFix', 'GPS_UpdatedAt', 'HW_TimeNs', 'StationName', 'IsStation',
+                'Note', 'ElapsedNs', 'ElapsedSec', 'DeltaNs_SameSource',
+                'ReceivedTimeNs', 'ReceivedEpochNs', 'PerfNow_ms', 'ISO'
+            ];
+            const lines = [headers.map(csvEscape).join(',')];
+            recordedPoints.forEach((pt, i) => {
+                lines.push([
+                    i + 1,
+                    valueOrEmpty(pt.sessionId),
+                    pt.source,
+                    valueOrEmpty(pt.busId),
+                    valueOrEmpty(pt.mode),
+                    pt.name,
+                    pt.lat.toFixed(6),
+                    pt.lon.toFixed(6),
+                    valueOrEmpty(pt.speed),
+                    valueOrEmpty(pt.sat),
+                    valueOrEmpty(pt.accuracy),
+                    valueOrEmpty(pt.isFreshFix),
+                    valueOrEmpty(pt.gpsUpdatedAt),
+                    valueOrEmpty(pt.hwTimeNs),
+                    valueOrEmpty(pt.stationName),
+                    pt.isStation,
+                    pt.note || '',
+                    valueOrEmpty(pt.elapsedNs),
+                    valueOrEmpty(pt.elapsedSec),
+                    valueOrEmpty(pt.deltaNs),
+                    pt.time,
+                    valueOrEmpty(pt.receivedEpochNs),
+                    valueOrEmpty(pt.perfNowMs),
+                    valueOrEmpty(pt.iso)
+                ].map(csvEscape).join(','));
+            });
+            return lines.join('\r\n');
+        }
+
+        function downloadUnifiedCSV() {
+            if (hardwareLogs.length === 0) return showToast('ยังไม่มีข้อมูลให้ดาวน์โหลด');
+            const filename = `npru_3way_ns_log_${formatFileTimestamp(new Date())}.csv`;
+            triggerCSVDownload(buildUnifiedCSV(), filename);
+            showToast(`ดาวน์โหลด ${filename} (${hardwareLogs.length} รายการ)`);
+        }
+
+        function downloadPointsCSV() {
+            if (recordedPoints.length === 0) return showToast('ยังไม่มีจุดบนแผนที่ให้ดาวน์โหลด');
+            const filename = `npru_3way_ns_points_${formatFileTimestamp(new Date())}.csv`;
+            triggerCSVDownload(buildPointsCSV(), filename);
+            showToast(`ดาวน์โหลด ${filename} (${recordedPoints.length} จุด)`);
+        }
+
+        function copyAsCSV() {
+            if (recordedPoints.length === 0 && hardwareLogs.length === 0) return showToast('ยังไม่มีข้อมูลให้คัดลอก');
+            const isLog = activeListTab === 'hwlog' && hardwareLogs.length > 0;
+            copyTextToClipboard(
+                isLog ? buildUnifiedCSV() : buildPointsCSV(),
+                isLog ? 'คัดลอก CSV Raw Log (หน่วย ns) แล้ว' : 'คัดลอก CSV จุดแผนที่ (หน่วย ns) แล้ว'
+            );
+        }
+
+        function copyAsJS() {
+            if (recordedPoints.length === 0) return showToast('ยังไม่มีข้อมูลให้คัดลอก');
+            const jsCode = 'const recordedPoints = [\n' + recordedPoints.map(pt =>
+                `    { source: ${JSON.stringify(pt.source)}, name: ${JSON.stringify(pt.name)}, lat: ${pt.lat.toFixed(6)}, lon: ${pt.lon.toFixed(6)}, isStation: ${pt.isStation}, elapsedNs: ${pt.elapsedNs !== '' && pt.elapsedNs !== undefined ? pt.elapsedNs : 'null'}${pt.mode ? `, mode: ${JSON.stringify(pt.mode)}` : ''} }${pt.note ? ` // ${pt.note}` : ''}`
+            ).join(',\n') + '\n];';
+            copyTextToClipboard(jsCode, 'คัดลอกโค้ด JS ลงคลิปบอร์ดแล้ว!');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+        }
+
+        // เริ่มต้นทำงาน
+        updateClockInfoUI();
+        startLiveNsTimerLoop();
+        renderAllRecordedPoints();
+        checkPhoneEnvironment();
+        updateFollowBtnUI();
+    </script>
+</body>
+</html>
