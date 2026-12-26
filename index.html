@@ -1022,8 +1022,7 @@ body {
     border-radius: 12px !important;
     overflow: hidden;
 }
-
-</style>
+    </style>
 
     <!-- MQTT.js & Leaflet JS -->
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
@@ -1066,6 +1065,9 @@ body {
         <button class="ctrl-btn" onclick="goToNPRU()" title="เลื่อนแผนที่กลับ มรภ.นครปฐม">
             🏫 <span>มรภ.</span>
         </button>
+        <button class="ctrl-btn" onclick="fitAllLive()" title="ซูมให้เห็นครบทุกจุดที่ส่งพิกัดเข้ามา">
+            📐 <span>3 จุด</span>
+        </button>
         <button class="ctrl-btn" onclick="openSavedModal()" title="ดูรายการพิกัดและข้อมูลดิบที่บันทึกไว้">
             📋 <span>รายการ (<b id="saved-count">0</b>)</span>
         </button>
@@ -1101,7 +1103,7 @@ body {
                 <div class="sc-meta" id="meta-phone">0.0 km/h • ±--m</div>
                 <div class="sc-ns" id="ns-phone">Δ -- ns</div>
                 <div class="sc-foot">
-                    <span class="sc-age" id="age-phone">ยังไม่เปิด</span>
+                    <span class="sc-age" id="age-phone">รอข้อมูล</span>
                     <button type="button" class="phone-mini-btn" id="btn-phone-gps" onclick="event.stopPropagation(); togglePhoneGPS();">เปิด GPS</button>
                 </div>
             </div>
@@ -1268,7 +1270,7 @@ body {
                 zIndex: 410,
                 livePane: 'paneLivePhone',
                 liveZIndex: 440,
-                topic: 'local/phone'
+                topic: 'npru/ev/phone'
             },
             mpy: {
                 key: 'mpy',
@@ -1314,7 +1316,6 @@ body {
                 let prev = performance.now();
                 const start = prev;
                 let hits = 0;
-                // จำกัดเวลาไม่เกิน 12 ms เพื่อไม่ให้หน้าเว็บค้างตอนเปิด
                 while (hits < 8 && (performance.now() - start) < 12) {
                     const cur = performance.now();
                     const d = cur - prev;
@@ -1360,7 +1361,6 @@ body {
             return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}-${pad2(d.getSeconds())}`;
         }
 
-        // จับเวลา 1 ครั้งแบบ Atomic เพื่อให้ Point และ Raw Log ใช้เวลาเดียวกันเป๊ะ
         function captureHighResStamp() {
             const perfNowMs = CLOCK_INFO.hasPerf ? performance.now() : null;
             const nowFallbackMs = Date.now();
@@ -1539,11 +1539,12 @@ body {
         let lastLivePerfBySource = { phone: null, mpy: null, c: null };
 
         const latestState = {
-            phone: { lat: null, lon: null, speed: null, accuracy: null, fixTs: null, receivedMs: null, noFix: false, mode: 'GPS', busId: 'phone', stationName: '', lastDeltaNs: '', lastTimeNs: '' },
+            phone: { lat: null, lon: null, speed: null, accuracy: null, sat: null, fixTs: null, receivedMs: null, noFix: false, mode: '', busId: 'phone', stationName: '', updatedAt: '', viaMqtt: false, lastDeltaNs: '', lastTimeNs: '' },
             mpy:   { lat: null, lon: null, speed: null, sat: null, receivedMs: null, noFix: false, mode: '', busId: '', stationName: '', updatedAt: '', lastDeltaNs: '', lastTimeNs: '' },
             c:     { lat: null, lon: null, speed: null, sat: null, receivedMs: null, noFix: false, mode: '', busId: '', stationName: '', updatedAt: '', lastDeltaNs: '', lastTimeNs: '' }
         };
 
+        let phoneSourceMode = 'auto'; // 'auto' | 'mqtt' | 'local'
         let phoneWatchId = null;
         let phoneIntervalId = null;
         let phoneGpsActive = false;
@@ -1612,6 +1613,7 @@ body {
 
         function resolveSourceFromTopic(msgTopic) {
             const leaf = extractDeviceId(msgTopic).trim().toLowerCase();
+            if (leaf === 'phone') return 'phone';
             if (leaf === 'mpy') return 'mpy';
             if (leaf === 'c') return 'c';
             return 'other';
@@ -1846,7 +1848,6 @@ body {
 
         function startLiveNsTimerLoop() {
             if (liveTimerIntervalId !== null) clearInterval(liveTimerIntervalId);
-            // อัปเดต ~12 Hz เฉพาะตอนบันทึก เพื่อประหยัดแบตมือถือ
             liveTimerIntervalId = setInterval(updateLiveNsTimerBar, isRecording ? 83 : 1000);
             updateLiveNsTimerBar();
         }
@@ -1854,25 +1855,55 @@ body {
         function updateSourceCardsUI() {
             const nowMs = Date.now();
 
-            // Phone card
+            // Phone card (รองรับทั้ง MQTT npru/ev/phone และ GPS ในเครื่อง)
             const ps = latestState.phone;
             const phoneBtn = document.getElementById('btn-phone-gps');
-            phoneBtn.innerText = phoneGpsActive ? 'เปิดอยู่' : 'เปิด GPS';
-            phoneBtn.classList.toggle('on', phoneGpsActive);
+            const phoneAgeEl = document.getElementById('age-phone');
+
+            if (phoneSourceMode === 'local' && phoneGpsActive) {
+                phoneBtn.innerText = 'ปิด GPS';
+                phoneBtn.classList.add('on');
+                phoneBtn.title = 'กำลังใช้ GPS ในเครื่องนี้ — แตะเพื่อปิดและกลับมารับ MQTT';
+            } else if (phoneSourceMode === 'mqtt') {
+                phoneBtn.innerText = 'MQTT';
+                phoneBtn.classList.add('on');
+                phoneBtn.title = 'กำลังรับพิกัดจาก npru/ev/phone — แตะเพื่อสลับใช้ GPS ในเครื่อง';
+            } else {
+                phoneBtn.innerText = 'เปิด GPS';
+                phoneBtn.classList.remove('on');
+                phoneBtn.title = 'รอ npru/ev/phone อัตโนมัติ หรือแตะเพื่อใช้ GPS ในเครื่อง';
+            }
+
             document.getElementById('card-phone').classList.toggle('nofix', ps.noFix);
             if (ps.lat !== null && ps.lon !== null) {
                 document.getElementById('lat-phone').innerText = ps.lat.toFixed(6);
                 document.getElementById('lon-phone').innerText = ps.lon.toFixed(6);
                 const spText = (ps.speed !== null && ps.speed !== '') ? Number(ps.speed).toFixed(1) : '--';
-                const accText = ps.accuracy !== null ? `±${Math.round(ps.accuracy)}m` : '±--m';
-                document.getElementById('meta-phone').innerText = `${spText} km/h • ${accText}`;
-                const ageSec = ps.fixTs ? Math.floor((nowMs - ps.fixTs) / 1000) : null;
-                const ageEl = document.getElementById('age-phone');
-                if (ageSec !== null) {
-                    ageEl.innerText = ageSec <= 3 ? `สด (${ageSec}s)` : `ค้าง ${ageSec}s`;
-                    ageEl.className = `sc-age ${ageSec <= 4 ? 'live' : 'stale'}`;
-                }
+                const tailParts = [];
+                if (ps.accuracy !== null && ps.accuracy !== '') tailParts.push(`±${Math.round(ps.accuracy)}m`);
+                if (ps.sat !== null && ps.sat !== '') tailParts.push(`Sat:${ps.sat}`);
+                if (tailParts.length === 0) tailParts.push(ps.stationName || (ps.viaMqtt ? (ps.busId || 'MQTT') : '±--m'));
+                document.getElementById('meta-phone').innerText = `${spText} km/h • ${tailParts.join(' ')}`;
             }
+
+            const phoneRefMs = (phoneSourceMode === 'mqtt') ? ps.receivedMs : ps.fixTs;
+            if (phoneRefMs) {
+                const ageSec = Math.max(0, Math.floor((nowMs - phoneRefMs) / 1000));
+                if (ps.noFix) {
+                    phoneAgeEl.innerText = `NO FIX (${ageSec}s)`;
+                    phoneAgeEl.className = 'sc-age stale';
+                } else if (phoneSourceMode === 'mqtt') {
+                    phoneAgeEl.innerText = ageSec <= 3 ? `สด (${ageSec}s)` : `${ageSec}s ที่แล้ว`;
+                    phoneAgeEl.className = `sc-age ${ageSec <= 5 ? 'live' : 'stale'}`;
+                } else {
+                    phoneAgeEl.innerText = ageSec <= 3 ? `สด (${ageSec}s)` : `ค้าง ${ageSec}s`;
+                    phoneAgeEl.className = `sc-age ${ageSec <= 4 ? 'live' : 'stale'}`;
+                }
+            } else if (phoneSourceMode === 'auto') {
+                phoneAgeEl.innerText = 'รอข้อมูล';
+                phoneAgeEl.className = 'sc-age';
+            }
+
             document.getElementById('ns-phone').innerText = ps.lastDeltaNs !== ''
                 ? `Δ ${formatIntNs(ps.lastDeltaNs)} ns`
                 : (ps.lastTimeNs ? `${ps.lastTimeNs}` : 'Δ -- ns');
@@ -1917,6 +1948,7 @@ body {
 
             const hwWarn = document.getElementById('hw-warning');
             const warns = [];
+            if (latestState.phone.noFix && phoneSourceMode === 'mqtt') warns.push('Phone (MQTT) ยังไม่ Fix พิกัด');
             if (latestState.mpy.noFix) warns.push('MPY ยังไม่ Fix ดาวเทียม');
             if (latestState.c.noFix) warns.push('ภาษา C ยังไม่ Fix ดาวเทียม');
             if (unknownTopicSeen) warns.push(`พบ topic อื่น: ${unknownTopicSeen} (ไม่ได้พล็อตสีหลัก)`);
@@ -2030,7 +2062,7 @@ body {
         }
 
         // ============================================================
-        // 9. GPS โทรศัพท์ (watchPosition + บันทึกทุก 2 วินาที)
+        // 9. GPS โทรศัพท์ (watchPosition + บันทึกทุก 2 วินาที / สลับใช้คู่กับ MQTT ได้)
         // ============================================================
         function checkPhoneEnvironment() {
             const warn = document.getElementById('https-warning');
@@ -2049,6 +2081,7 @@ body {
         }
 
         function onPhonePosition(pos) {
+            if (phoneSourceMode === 'mqtt') return;
             const stamp = captureHighResStamp();
             const c = pos.coords;
             const speedKmh = (c.speed !== null && !isNaN(c.speed) && c.speed >= 0)
@@ -2078,6 +2111,9 @@ body {
             latestState.phone.fixTs = pos.timestamp;
             latestState.phone.receivedMs = stamp.epochMs;
             latestState.phone.noFix = false;
+            latestState.phone.viaMqtt = false;
+            latestState.phone.sat = null;
+            latestState.phone.mode = 'GPS';
 
             const fixTimeStr = `${formatTimeLocalSimple(new Date(pos.timestamp))}.${String(Math.round(pos.timestamp) % 1000).padStart(3, '0')}000000`;
             const popupHtml =
@@ -2092,6 +2128,7 @@ body {
         }
 
         function onPhoneError(err) {
+            if (phoneSourceMode === 'mqtt') return;
             const ageEl = document.getElementById('age-phone');
             let msg = 'รับ GPS ไม่สำเร็จ';
             if (err.code === 1) {
@@ -2113,6 +2150,7 @@ body {
             if (!checkPhoneEnvironment()) return false;
             if (phoneGpsActive) return true;
             phonePermissionDenied = false;
+            phoneSourceMode = 'local';
 
             document.getElementById('age-phone').innerText = 'กำลังหาสัญญาณ...';
             phoneWatchId = navigator.geolocation.watchPosition(onPhonePosition, onPhoneError, {
@@ -2122,30 +2160,41 @@ body {
             });
             phoneGpsActive = true;
             updateSourceCardsUI();
-            showToast('เปิด GPS โทรศัพท์แล้ว (บันทึกทุก 2 วินาทีเมื่อกดเริ่ม)');
+            showToast('เปิด GPS ในเครื่องแล้ว (บันทึกทุก 2 วินาทีเมื่อกดเริ่ม)');
             return true;
         }
 
-        function stopPhoneGPS() {
+        function stopPhoneGPS(keepMqttMode = false) {
             if (phoneWatchId !== null) {
                 navigator.geolocation.clearWatch(phoneWatchId);
                 phoneWatchId = null;
             }
+            if (phoneIntervalId !== null) {
+                clearInterval(phoneIntervalId);
+                phoneIntervalId = null;
+            }
             phoneGpsActive = false;
+            if (!keepMqttMode && phoneSourceMode === 'local') {
+                phoneSourceMode = 'auto';
+            }
             updateSourceCardsUI();
         }
 
         function togglePhoneGPS() {
-            if (phoneGpsActive) {
+            if (phoneSourceMode === 'local' && phoneGpsActive) {
                 stopPhoneGPS();
-                showToast('ปิดการติดตาม GPS โทรศัพท์แล้ว');
+                showToast('ปิด GPS ในเครื่องแล้ว (กลับมารอรับ npru/ev/phone)');
             } else {
                 startPhoneGPS();
+                if (phoneSourceMode === 'local' && isRecording && phoneIntervalId === null) {
+                    recordPhoneSample();
+                    phoneIntervalId = setInterval(recordPhoneSample, PHONE_INTERVAL_MS);
+                }
             }
         }
 
         function recordPhoneSample() {
-            if (!isRecording) return;
+            if (!isRecording || phoneSourceMode === 'mqtt') return;
             const stamp = captureHighResStamp();
             const elapsedNs = calcElapsedNs(stamp);
             phoneSeq += 1;
@@ -2157,7 +2206,7 @@ body {
                 addLogEntry({
                     source: 'phone',
                     eventType: 'PHONE_NO_FIX',
-                    topic: SOURCES.phone.topic,
+                    topic: 'local/phone',
                     deviceId: 'phone',
                     busId: 'phone',
                     mode: 'GPS',
@@ -2224,7 +2273,7 @@ body {
             addLogEntry({
                 source: 'phone',
                 eventType: 'PHONE_GPS_FIX',
-                topic: SOURCES.phone.topic,
+                topic: 'local/phone',
                 deviceId: 'phone',
                 busId: 'phone',
                 mode: 'GPS',
@@ -2290,20 +2339,22 @@ body {
                     sessionId: recordingSessionId,
                     source: 'system',
                     eventType: 'SESSION_START',
-                    note: `เริ่มบันทึกพร้อมกัน 3 แหล่ง (รอบที่ ${recordingSessionId} • Phone ทุก ${PHONE_INTERVAL_MS / 1000}s • หน่วย ns)`,
+                    note: `เริ่มบันทึกพร้อมกัน 3 แหล่ง (รอบที่ ${recordingSessionId} • หน่วย ns)`,
                     rawPayload: ''
                 }, startStamp, 0, '');
 
-                if (!phoneGpsActive && !phonePermissionDenied) {
-                    startPhoneGPS();
+                if (phoneSourceMode === 'local' && phoneGpsActive) {
+                    recordPhoneSample();
+                    phoneIntervalId = setInterval(recordPhoneSample, PHONE_INTERVAL_MS);
                 }
-
-                recordPhoneSample();
-                phoneIntervalId = setInterval(recordPhoneSample, PHONE_INTERVAL_MS);
                 startLiveNsTimerLoop();
                 requestWakeLock();
 
-                showToast(`เริ่มบันทึกรอบที่ ${recordingSessionId} (Phone ทุก 2s + MPY + C • หน่วย ns)`);
+                showToast(
+                    phoneSourceMode === 'local' && phoneGpsActive
+                        ? `เริ่มบันทึกรอบที่ ${recordingSessionId} (GPS ในเครื่อง + MPY + C • หน่วย ns)`
+                        : `เริ่มบันทึกรอบที่ ${recordingSessionId} (MQTT: phone + MPY + C • หน่วย ns)`
+                );
             } else {
                 const stopStamp = captureHighResStamp();
                 const stopElapsedNs = calcElapsedNs(stopStamp);
@@ -2381,13 +2432,27 @@ body {
             map.setView(NPRU_CENTER, 17);
         }
 
+        function fitAllLive() {
+            const coords = [];
+            SOURCE_KEYS.forEach(k => {
+                const st = latestState[k];
+                if (st && st.lat !== null && st.lon !== null && visibleLayers[k]) {
+                    coords.push([st.lat, st.lon]);
+                }
+            });
+            if (coords.length === 0) return showToast('ยังไม่มีพิกัดจากแหล่งใดเลย');
+            followMode = 'off';
+            updateFollowBtnUI();
+            if (coords.length === 1) {
+                map.setView(coords[0], 18);
+            } else {
+                map.fitBounds(L.latLngBounds(coords), { padding: [90, 90], maxZoom: 19 });
+            }
+        }
+
         function copySourceCoord(srcKey) {
             const st = latestState[srcKey];
             if (!st || st.lat === null || st.lon === null) {
-                if (srcKey === 'phone' && !phoneGpsActive) {
-                    startPhoneGPS();
-                    return;
-                }
                 return showToast(`ยังไม่มีพิกัดจาก ${SOURCES[srcKey].label}`);
             }
             const text = `${st.lat.toFixed(6)}, ${st.lon.toFixed(6)}`;
@@ -2418,7 +2483,7 @@ body {
         }
 
         // ============================================================
-        // 12. เชื่อมต่อ HiveMQ Cloud (Subscribe Only: npru/ev/mpy & npru/ev/c)
+        // 12. เชื่อมต่อ HiveMQ Cloud (Subscribe Only: npru/ev/phone, npru/ev/mpy, npru/ev/c)
         // ============================================================
         const host = '772cedfd53934e2190d8c30958766728.s1.eu.hivemq.cloud';
         const port = 8884;
@@ -2435,7 +2500,7 @@ body {
 
         client.on('connect', () => {
             statusDot.classList.add('online');
-            connText.innerText = 'HiveMQ Online • รอ npru/ev/mpy, npru/ev/c';
+            connText.innerText = 'HiveMQ Online • รอ npru/ev/phone, mpy, c';
             connText.classList.remove('warn');
             client.subscribe(subscribeTopic);
         });
@@ -2455,7 +2520,7 @@ body {
 
         const HW_NS_KEYS = ['ts_ns', 'time_ns', 'timestamp_ns', 'uptime_ns', 'tx_ns', 'gps_ns'];
         const STANDARD_KEYS = new Set([
-            'busID', 'busId', 'lat', 'lon', 'lng', 'speed', 'sat',
+            'busID', 'busId', 'lat', 'lon', 'lng', 'speed', 'sat', 'accuracy', 'acc',
             'updatedAt', 'mode', 'bssid', 'stationName',
             ...HW_NS_KEYS
         ]);
@@ -2470,7 +2535,6 @@ body {
         }
 
         client.on('message', (msgTopic, message) => {
-            // จับเวลาทันทีบรรทัดแรกเมื่อแพ็กเก็ตเข้า
             const stamp = captureHighResStamp();
             const elapsedNs = calcElapsedNs(stamp);
             const rawText = message.toString();
@@ -2533,12 +2597,32 @@ body {
                 ? parseFloat(data.speed)
                 : '';
 
+            const accRaw = data.accuracy !== undefined ? data.accuracy : data.acc;
+            const accuracyParsed = accRaw !== undefined && accRaw !== null && accRaw !== ''
+                ? parseFloat(accRaw)
+                : '';
+            const accuracyVal = (accuracyParsed !== '' && !isNaN(accuracyParsed)) ? accuracyParsed : '';
+
             const isValidFix = !isNaN(rawLat) && !isNaN(rawLon) &&
                 !(rawLat === 0 && rawLon === 0) &&
                 Math.abs(rawLat) <= 90 && Math.abs(rawLon) <= 180;
 
+            // หากรับ npru/ev/phone ขณะอยู่ในโหมด auto ให้สลับมาใช้ MQTT อัตโนมัติ
+            if (source === 'phone' && phoneSourceMode === 'auto') {
+                phoneSourceMode = 'mqtt';
+                if (phoneGpsActive || phoneIntervalId !== null) {
+                    stopPhoneGPS(true);
+                }
+                showToast('รับพิกัดจาก npru/ev/phone แล้ว (โหมด MQTT)');
+            }
+
+            const shouldUpdateSource =
+                source === 'mpy' ||
+                source === 'c' ||
+                (source === 'phone' && phoneSourceMode === 'mqtt');
+
             let deltaNs = '';
-            if (source === 'mpy' || source === 'c') {
+            if (shouldUpdateSource) {
                 if (isRecording) {
                     deltaNs = computeAndAdvanceDeltaNs(source, stamp);
                 } else if (stamp.rawPerfNowMs !== null && lastLivePerfBySource[source] !== null) {
@@ -2553,11 +2637,16 @@ body {
                 latestState[source].busId = busId;
                 latestState[source].stationName = data.stationName || '';
                 latestState[source].updatedAt = data.updatedAt || '';
-                latestState[source].sat = data.sat !== undefined ? data.sat : '';
+                latestState[source].sat = data.sat !== undefined ? data.sat : (source === 'phone' ? null : '');
+                if (source === 'phone') {
+                    latestState.phone.viaMqtt = true;
+                    latestState.phone.accuracy = accuracyVal !== '' ? accuracyVal : null;
+                    latestState.phone.fixTs = stamp.epochMs;
+                }
             }
 
             if (!isValidFix) {
-                if (source === 'mpy' || source === 'c') {
+                if (shouldUpdateSource) {
                     latestState[source].noFix = true;
                     updateSourceCardsUI();
                 }
@@ -2572,6 +2661,7 @@ body {
                         lon: lonRaw,
                         speed: data.speed,
                         sat: data.sat,
+                        accuracy: accuracyVal,
                         gpsUpdatedAt: data.updatedAt,
                         hwTimeNs: hwTimeNs,
                         bssid: data.bssid,
@@ -2585,7 +2675,7 @@ body {
                 return;
             }
 
-            if (source === 'mpy' || source === 'c') {
+            if (shouldUpdateSource) {
                 latestState[source].lat = rawLat;
                 latestState[source].lon = rawLon;
                 latestState[source].speed = (speedParsed !== '' && !isNaN(speedParsed)) ? speedParsed : '';
@@ -2597,6 +2687,7 @@ body {
                     `Lat: ${rawLat.toFixed(6)}<br>Lon: ${rawLon.toFixed(6)}`,
                     `Speed: ${latestState[source].speed !== '' ? Number(latestState[source].speed).toFixed(1) : '-'} km/h`
                 ];
+                if (accuracyVal !== '') popupLines.push(`Accuracy: ±${accuracyVal.toFixed(1)} m`);
                 if (mode) popupLines.push(`Mode: <b>${escapeHtml(mode)}</b>`);
                 if (data.stationName) popupLines.push(`ป้าย: ${escapeHtml(data.stationName)}`);
                 if (data.sat !== undefined) popupLines.push(`Sat: ${escapeHtml(data.sat)}`);
@@ -2618,6 +2709,7 @@ body {
                         lon: rawLon,
                         speed: (speedParsed !== '' && !isNaN(speedParsed)) ? speedParsed : '',
                         sat: data.sat,
+                        accuracy: accuracyVal,
                         gpsUpdatedAt: data.updatedAt,
                         hwTimeNs: hwTimeNs,
                         stationName: data.stationName,
@@ -2627,6 +2719,12 @@ body {
             }
 
             if (isRecording) {
+                let logNote = '';
+                if (source === 'other') {
+                    logNote = 'Topic ไม่ตรง npru/ev/phone, npru/ev/mpy หรือ npru/ev/c';
+                } else if (source === 'phone' && phoneSourceMode === 'local') {
+                    logNote = 'ได้รับ npru/ev/phone แต่กำลังใช้ GPS ในเครื่อง (ไม่ได้พล็อตทับ)';
+                }
                 addLogEntry({
                     source: source,
                     eventType: source === 'other' ? 'MQTT_OTHER_TOPIC' : 'MQTT_GPS_FIX',
@@ -2637,12 +2735,13 @@ body {
                     lon: lonRaw,
                     speed: data.speed,
                     sat: data.sat,
+                    accuracy: accuracyVal,
                     gpsUpdatedAt: data.updatedAt,
                     hwTimeNs: hwTimeNs,
                     bssid: data.bssid,
                     stationName: data.stationName,
                     isStation: false,
-                    note: source === 'other' ? `Topic ไม่ตรง npru/ev/mpy หรือ npru/ev/c` : '',
+                    note: logNote,
                     extraFields: extraFields,
                     rawPayload: rawText
                 }, stamp, elapsedNs, deltaNs);
@@ -3036,6 +3135,7 @@ body {
         renderAllRecordedPoints();
         checkPhoneEnvironment();
         updateFollowBtnUI();
+        updateSourceCardsUI();
     </script>
 </body>
 </html>
